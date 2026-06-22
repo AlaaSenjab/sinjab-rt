@@ -9,6 +9,11 @@ Pipeline (every step physics; one calibration scalar δ_IOL):
 
 `δ_IOL` (the IOL principal-plane offset) is the single calibrated scalar, degenerate with the
 A-constant, one number per IOL model, never per-eye and never regressed on outcomes' SHAPE.
+
+The default pipeline is paraxial. Setting `sa_pupil_mm` (and `q_iol`) turns on the finite-ray
+spherical-aberration term used in the same-eye benchmark (3.0 mm pupil); its effect is sub-floor
+(MedAE 0.245 with the SA term vs 0.247 paraxial on n=1670), so the paraxial default reproduces the
+benchmark to within the measurement floor.
 """
 from __future__ import annotations
 from dataclasses import dataclass
@@ -27,11 +32,17 @@ class SinjabRT:
     n_iol: float = float(N_IOL_ACRYLIC)
     retinal_offset: float = float(RETINAL_THICKNESS_OFFSET)
     thick_iol: bool = False
+    sa_pupil_mm: float | None = None             # photopic pupil (mm) for the finite-ray SA term; None = paraxial.
+    #   The same-eye benchmark applies it at 3.0 mm with the IOL's design asphericity (q_iol below). Net effect is
+    #   sub-floor (MedAE 0.245 with the SA term vs 0.247 paraxial on n=1670), consistent with the optic-shape
+    #   immateriality result; NOT outcome-fitted (a standard photopic pupil + factual design Q).
+    q_iol: float = 0.0                           # IOL optic asphericity for the SA term (0 = spherical; aspheric
+    #   IOLs negative, e.g. Vivinex approx -0.5, SA60AT 0.0). Result is robust to its exact value.
 
     def _eye(self, AL, K1, K2, CCT_um):
         return eye_model.Eye(AL=AL, K1=K1, K2=K2, CCT_um=CCT_um, ratio=self.ratio,
                              n_iol=self.n_iol, retinal_offset=self.retinal_offset,
-                             thick_iol=self.thick_iol)
+                             thick_iol=self.thick_iol, sa_pupil_mm=self.sa_pupil_mm, Q_iol=self.q_iol)
 
     def elp(self, ACD, LT, AL=None):
         return elpmod.elp_raw(ACD, LT, self.elp_mode, AL=AL) - self.delta_iol
@@ -60,7 +71,8 @@ class SinjabRT:
         resid = np.median(np.asarray(df_pred) - np.asarray(df_obs))
         # dRx/dδ ≈ +dRx/dELP·(-1); empirically ~ -1.3 D/mm. Solve shift; small-step is fine.
         return SinjabRT(delta_iol=self.delta_iol + resid / 1.3, ratio=self.ratio,
-                       n_iol=self.n_iol, retinal_offset=self.retinal_offset, thick_iol=self.thick_iol)
+                       n_iol=self.n_iol, retinal_offset=self.retinal_offset, thick_iol=self.thick_iol,
+                       sa_pupil_mm=self.sa_pupil_mm, q_iol=self.q_iol)
 
 
 if __name__ == "__main__":
