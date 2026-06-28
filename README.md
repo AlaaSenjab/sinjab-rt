@@ -67,10 +67,9 @@ or to a cohort's outcomes with `calibrate_offset_to_outcomes(...)`.
 
 If you use this engine, please cite:
 
-> Senjab A, de Rosa G, Romano M, Sinjab M. Intraocular Lens Power Calculation Is
-> Measurement-Limited, Not Formula-Limited: A Zero-Outcome-Fitted Ray-Tracing
-> Formula Reaches the State-of-the-Art Band Against Five Official Calculators on
-> 1,670 Real Eyes. (Journal, year, and DOI to be added on publication.)
+> Senjab A, de Rosa G, Romano M, Sinjab M. Intraocular Lens Power Is
+> Measurement-Limited, Not Formula-Limited: A Zero-Fit Ray-Tracing Formula
+> Reaches the State-of-the-Art Band. (Journal, year, and DOI to be added on publication.)
 
 ## License
 
