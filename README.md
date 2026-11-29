@@ -73,9 +73,12 @@ If you use this engine, please cite:
 
 ## License
 
-This software is provided under the PolyForm Noncommercial License 1.0.0 (see
-`LICENSE`). Noncommercial use (research, teaching, evaluation, personal study) is
-free. Commercial use, or building a commercial product on top of it, requires a
-separate license.
+Copyright 2026 Alaa Senjab.
 
-Commercial licensing and partnership inquiries: senjabalaa@gmail.com
+Licensed under the Apache License, Version 2.0 (see `LICENSE`). You may use, modify
+and redistribute the engine, including in commercial products, provided you keep the
+copyright and licence notices. The licence includes an express patent grant, and the
+software is provided without warranty.
+
+This engine is research software. It is not a medical device and has not been
+cleared or approved for clinical use.
