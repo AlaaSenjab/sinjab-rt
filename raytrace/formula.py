@@ -1,82 +1,178 @@
 """
-Sinjab-RT, the assembled 100%-physics ray-traced IOL formula.
+Sinjab-RT: a paraxial ray-traced pseudophakic eye with one outcome-derived scalar per lens model.
 
-Pipeline (every step physics; one calibration scalar δ_IOL):
-    biometry ─▶ true two-surface cornea (eye_model) ─┐
-              ─▶ geometric Olsen ELP (elp.py)  ───────┼─▶ paraxial ray trace ─▶ inverse solve
-                                                       │     (+ retinal offset)     IOL power / Rx
-    population priors (constants.py) ──────────────────┘
+Model:
+- cornea: two surfaces, anterior radius 337.5/K_mean, posterior radius 0.843 × anterior, n 1.376, measured CCT;
+- image plane D: the geometric length to the RPE recovered by inverting the biometer's AL conversion,
+  0.9571·AL + 1.3033, with the photoreceptor plane 0.04 mm in front of it;
+- IOL: thick, equi-biconvex, central thickness 0.189 + 0.025·max(P, 0) mm, n 1.55;
+- placement: optic centre at 0.58761 + 0.65337·ACD + 0.32957·LT + 0.03856·AL − δ_IOL (measured post-op lens
+  position, no refraction in the fit);
+- refraction: far point at the spectacle plane (vertex 12 mm), plus 1/lane for a finite refraction lane (6 m in
+  the calibration and lens-position cohorts); paraxial.
 
-`δ_IOL` (the IOL principal-plane offset) is the single calibrated scalar, degenerate with the
-A-constant, one number per IOL model, never per-eye and never regressed on outcomes' SHAPE.
+δ_IOL is the only quantity derived from refractive outcomes: one scalar per lens model, set by `calibrate` so the
+median signed error (observed − predicted) on a calibration set is exactly zero. It plays the role of the
+A-constant. Every other number comes from constants.py, where the no-outcome-fitting guard checks it.
 
-The default pipeline is paraxial. Setting `sa_pupil_mm` (and `q_iol`) turns on the finite-ray
-spherical-aberration term used in the same-eye benchmark (3.0 mm pupil); its effect is sub-floor
-(MedAE 0.245 with the SA term vs 0.247 paraxial on n=1670), so the paraxial default reproduces the
-benchmark to within the measurement floor.
+Options (sensitivity analyses, not the canonical model): `retinal_offset` (a constant offset instead of plane D),
+`thick_iol=False`, `elp_mode` (see elp.py; "measured_alp" with iol_anchor="front" puts the thick optic's front
+surface at the anterior-surface regression), `lane_m=None` (refraction at infinity), `sa_pupil_mm` (finite-ray
+spherical aberration as an image-plane shift), `n_iol`.
 """
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import numpy as np
 
 from . import eye_model, elp as elpmod
-from .constants import (POST_ANT_CORNEAL_RATIO, N_IOL_ACRYLIC, RETINAL_THICKNESS_OFFSET)
+from .constants import POST_ANT_CORNEAL_RATIO, N_IOL_ACRYLIC, REFRACTION_LANE
 
 
-@dataclass
+def _check_biometry(**kw):
+    bad = [k for k, v in kw.items() if not np.isfinite(v)]
+    if bad:
+        raise ValueError(f"missing or non-finite biometry: {', '.join(bad)}")
+
+
+def _lane_term(lane_m):
+    """Refraction added by a finite lane (D): a target at lane_m metres needs 1/lane_m more plus."""
+    if lane_m is None:
+        return 0.0
+    if not lane_m > 0:
+        raise ValueError(f"lane_m must be positive or None, got {lane_m!r}")
+    return 1.0 / float(lane_m)
+
+
+@dataclass(frozen=True)
 class SinjabRT:
-    delta_iol: float = 0.0                       # the single calibration scalar (mm)
-    elp_mode: str = "measured_alp"               # directly-measured post-op lens-position slopes
-    #   (0.66/0.32/0.065). Default model with clean provenance. "bag_mechanics" and "geometric" available.
+    delta_iol: float = 0.0                        # the single outcome-derived scalar (mm), one per lens model
+    elp_mode: str = "measured_centre"             # canonical: optic-centre regression (thick IOL)
     ratio: float = float(POST_ANT_CORNEAL_RATIO)
     n_iol: float = float(N_IOL_ACRYLIC)
-    retinal_offset: float = float(RETINAL_THICKNESS_OFFSET)
-    thick_iol: bool = False
-    sa_pupil_mm: float | None = None             # photopic pupil (mm) for the finite-ray SA term; None = paraxial.
-    #   The same-eye benchmark applies it at 3.0 mm with the IOL's design asphericity (q_iol below). Net effect is
-    #   sub-floor (MedAE 0.245 with the SA term vs 0.247 paraxial on n=1670), consistent with the optic-shape
-    #   immateriality result; NOT outcome-fitted (a standard photopic pupil + factual design Q).
-    q_iol: float = 0.0                           # IOL optic asphericity for the SA term (0 = spherical; aspheric
-    #   IOLs negative, e.g. Vivinex approx -0.5, SA60AT 0.0). Result is robust to its exact value.
+    retinal_offset: float | None = None           # None = plane D; a number = constant offset (mm)
+    thick_iol: bool = True
+    iol_anchor: str = "centre"                    # thick IOL: the ELP is the optic centre, or "front" surface
+    lane_m: float | None = float(REFRACTION_LANE) # refraction lane (m); None = far point at infinity
+    sa_pupil_mm: float | None = None              # None = paraxial (canonical)
+    q_iol: float = 0.0                            # IOL asphericity, used only with sa_pupil_mm
+
+    def __post_init__(self):
+        if self.elp_mode not in elpmod.MODES:
+            raise ValueError(f"unknown elp_mode {self.elp_mode!r}; expected one of {elpmod.MODES}")
+        if self.iol_anchor not in ("centre", "front"):
+            raise ValueError(f"iol_anchor must be 'centre' or 'front', got {self.iol_anchor!r}")
+        _lane_term(self.lane_m)
 
     def _eye(self, AL, K1, K2, CCT_um):
-        return eye_model.Eye(AL=AL, K1=K1, K2=K2, CCT_um=CCT_um, ratio=self.ratio,
-                             n_iol=self.n_iol, retinal_offset=self.retinal_offset,
-                             thick_iol=self.thick_iol, sa_pupil_mm=self.sa_pupil_mm, Q_iol=self.q_iol)
+        return eye_model.Eye(AL=AL, K1=K1, K2=K2, CCT_um=CCT_um, ratio=self.ratio, n_iol=self.n_iol,
+                             retinal_offset=self.retinal_offset, thick_iol=self.thick_iol,
+                             iol_anchor=self.iol_anchor, sa_pupil_mm=self.sa_pupil_mm, Q_iol=self.q_iol)
 
-    def elp(self, ACD, LT, AL=None):
+    def elp(self, ACD, LT, AL):
+        """Lens position (mm) after δ_IOL: the optic centre (thick IOL, iol_anchor "centre"), the front surface
+        (iol_anchor "front") or the principal plane (thin IOL). The canonical pairings are "measured_centre" with
+        the centre anchor and "measured_alp" with the front anchor or a thin IOL."""
         return elpmod.elp_raw(ACD, LT, self.elp_mode, AL=AL) - self.delta_iol
 
-    def iol_power(self, AL, K1, K2, ACD, LT, CCT_um=545.0, target_rx=0.0):
-        e = self._eye(AL, K1, K2, CCT_um)
-        return e.solve_power(float(self.elp(ACD, LT, AL)), R=target_rx, full=True)
+    def with_delta(self, delta_iol):
+        return replace(self, delta_iol=float(delta_iol))
 
-    def predict_rx(self, AL, K1, K2, ACD, LT, P_iol, CCT_um=545.0):
+    def iol_power(self, AL, K1, K2, ACD, LT, CCT_um, target_rx=0.0):
+        """IOL power (D) for a target refraction as measured at the lane (target_rx, D)."""
+        _check_biometry(AL=AL, K1=K1, K2=K2, ACD=ACD, LT=LT, CCT_um=CCT_um, target_rx=target_rx)
         e = self._eye(AL, K1, K2, CCT_um)
-        return e.predict_rx(float(self.elp(ACD, LT, AL)), P_iol, full=True)
+        return e.solve_power(float(self.elp(ACD, LT, AL)), R=target_rx - _lane_term(self.lane_m), full=True)
 
-    # ── calibration of the single scalar ──
+    def predict_rx(self, AL, K1, K2, ACD, LT, P_iol, CCT_um):
+        """Predicted refraction (D) at the lane for an implanted power P_iol."""
+        _check_biometry(AL=AL, K1=K1, K2=K2, ACD=ACD, LT=LT, P_iol=P_iol, CCT_um=CCT_um)
+        e = self._eye(AL, K1, K2, CCT_um)
+        return e.predict_rx(float(self.elp(ACD, LT, AL)), P_iol, full=True) + _lane_term(self.lane_m)
+
+    def predict_many(self, AL, K1, K2, ACD, LT, P_iol, CCT_um):
+        """predict_rx over arrays of eyes (all inputs the same length)."""
+        cols = [np.atleast_1d(np.asarray(v, float)) for v in (AL, K1, K2, ACD, LT, P_iol, CCT_um)]
+        if len({len(c) for c in cols}) != 1:
+            raise ValueError(f"inputs have different lengths: {[len(c) for c in cols]}")
+        return np.array([self.predict_rx(*row) for row in zip(*cols)])
+
+    # ── the single outcome-derived scalar ──
+    def calibrate(self, AL, K1, K2, ACD, LT, P_iol, CCT_um, observed, xtol=1e-9):
+        """A copy whose δ_IOL makes the median of (observed − predicted) exactly zero on these eyes.
+
+        Pass the eyes of ONE lens model. The predictions include every term this instance scores with
+        (lane, spherical aberration), so the zero holds for the predictions that are scored. If the implanted
+        powers do not all share one sign, the median error need not be monotone in δ: the window is then
+        scanned on a 0.01 mm grid and an error is raised unless exactly one zero is found."""
+        def pred(d):
+            return self.with_delta(d).predict_many(AL, K1, K2, ACD, LT, P_iol, CCT_um)
+        P = np.atleast_1d(np.asarray(P_iol, float))
+        obs = np.atleast_1d(np.asarray(observed, float))
+        if obs.shape != P.shape:
+            raise ValueError(f"observed has shape {obs.shape}, the eyes {P.shape}")
+        if not np.all(np.isfinite(obs)):
+            raise ValueError("observed refractions must be finite")
+        same_sign = bool((P > 0).all() or (P < 0).all())
+        return self.with_delta(solve_delta(pred, obs, stat="median", xtol=xtol,
+                                           scan_step=None if same_sign else _SCAN_STEP_MM))
+
     @classmethod
-    def calibrate_to_elp(cls, ACD, LT, elp_reference, elp_mode="measured_alp", **kw):
-        """Set δ_IOL so mean predicted ELP equals the mean reference (back-solved) ELP."""
-        d = elpmod.calibrate_delta_iol(ACD, LT, elp_reference, mode=elp_mode)
+    def calibrate_to_elp(cls, ACD, LT, elp_reference, elp_mode="measured_centre", AL=None, **kw):
+        """δ_IOL so the mean model ELP equals the mean of a reference ELP set (not the formula's calibration)."""
+        d = elpmod.calibrate_delta_iol(ACD, LT, elp_reference, mode=elp_mode, AL=AL)
         return cls(delta_iol=d, elp_mode=elp_mode, **kw)
 
-    def calibrate_offset_to_outcomes(self, df_pred, df_obs):
-        """Return a copy whose δ_IOL also zeroes the median refraction residual (A-constant d.o.f.).
 
-        df_pred/df_obs are arrays of predicted and observed refraction; we shift δ_IOL by the amount
-        that nulls the median residual. This is the single global A-constant calibration, legitimate.
-        """
-        resid = np.median(np.asarray(df_pred) - np.asarray(df_obs))
-        # dRx/dδ ≈ +dRx/dELP·(-1); empirically ~ -1.3 D/mm. Solve shift; small-step is fine.
-        return SinjabRT(delta_iol=self.delta_iol + resid / 1.3, ratio=self.ratio,
-                       n_iol=self.n_iol, retinal_offset=self.retinal_offset, thick_iol=self.thick_iol,
-                       sa_pupil_mm=self.sa_pupil_mm, q_iol=self.q_iol)
+_SCAN_STEP_MM = 0.01      # grid for the uniqueness scan when implanted powers have mixed signs
+
+
+def solve_delta(predict, observed, stat="median", bracket=(-1.0, 1.0), xtol=1e-9, limits=(-3.0, 3.0),
+                scan_step=None):
+    """The δ_IOL (mm) at which the median (or mean) of observed − predict(δ) is zero, for ONE lens model.
+
+    When every implanted power has the same sign, every prediction moves the same way with δ (ELP = raw − δ),
+    so the aggregate error is monotone and the root unique; the bracket widens 0.5 mm at a time until it holds
+    a sign change. With `scan_step` (mm) the whole window is scanned first and an error is raised unless
+    exactly one zero is found (use it when powers have mixed signs). If no root lies inside `limits` (near-zero
+    implanted powers barely respond to lens position) it raises, rather than return a clamped value.
+    """
+    from scipy.optimize import brentq
+    obs = np.asarray(observed, float)
+    agg = np.nanmedian if stat == "median" else np.nanmean
+    f = lambda d: float(agg(obs - np.asarray(predict(d), float)))
+    if scan_step:
+        grid = np.arange(limits[0], limits[1] + scan_step / 2.0, scan_step)
+        vals = np.array([f(d) for d in grid])
+        ch = np.where(np.sign(vals[:-1]) * np.sign(vals[1:]) < 0)[0]
+        zeros = grid[vals == 0]
+        if len(ch) + len(zeros) != 1:
+            raise ValueError(f"solve_delta: {len(ch) + len(zeros)} zeros of the {stat} error for δ in {limits} mm "
+                             f"(mixed-sign powers); δ is not unique")
+        if len(zeros):
+            return float(zeros[0])
+        return float(brentq(f, grid[ch[0]], grid[ch[0] + 1], xtol=xtol))
+    lo, hi = bracket
+    flo, fhi = f(lo), f(hi)
+    while flo * fhi > 0:
+        if abs(flo) < abs(fhi):
+            if lo <= limits[0]:
+                break
+            hi, fhi = lo, flo
+            lo = max(lo - 0.5, limits[0])
+            flo = f(lo)
+        else:
+            if hi >= limits[1]:
+                break
+            lo, flo = hi, fhi
+            hi = min(hi + 0.5, limits[1])
+            fhi = f(hi)
+    if flo * fhi > 0:
+        raise ValueError(f"solve_delta: no zero of the {stat} error for δ in {limits} mm")
+    return float(brentq(f, lo, hi, xtol=xtol))
 
 
 if __name__ == "__main__":
-    f = SinjabRT(delta_iol=-0.5)
+    f = SinjabRT(delta_iol=0.0)
     P = f.iol_power(23.5, 43.0, 43.0, 3.2, 4.5, 545.0)
     rx = f.predict_rx(23.5, 43.0, 43.0, 3.2, 4.5, P, 545.0)
-    print(f"ELP={float(f.elp(3.2,4.5)):.3f} mm  IOL={P:.3f} D  verify Rx={rx:+.4f}")
+    print(f"ELP={float(f.elp(3.2, 4.5, 23.5)):.3f} mm  IOL={P:.3f} D  verify Rx={rx:+.2e}")

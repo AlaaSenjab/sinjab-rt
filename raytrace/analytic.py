@@ -2,8 +2,8 @@
 Closed-form thin-lens vergence reference.
 
 This is the canonical Gaussian (paraxial, thin-lens) IOL formula written directly in
-algebra, the ground truth against which the general step-along engine (paraxial.py) is
-validated. The eye is modelled as:
+algebra: the ground truth against which the general step-along engine (paraxial.py) is
+validated (run_all.py). The eye is modelled as:
 
     cornea (thin, power K) ──[aqueous n, ELP]── IOL (thin, power P) ──[vitreous n, AL-ELP]── retina
 
@@ -18,8 +18,10 @@ incoming wavefront:   U0 = R / (1 - dv * R).
 from __future__ import annotations
 import numpy as np
 
-N_OCULAR = 1.336          # aqueous = vitreous (Gullstrand)
-VERTEX = 0.012            # m
+from .constants import N_AQUEOUS, VERTEX_DISTANCE
+
+N_OCULAR = float(N_AQUEOUS)       # aqueous = vitreous (Gullstrand)
+VERTEX = float(VERTEX_DISTANCE)   # m
 
 
 def _u0_from_rx(R, dv=VERTEX):
