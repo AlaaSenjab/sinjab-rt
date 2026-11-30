@@ -1,0 +1,11 @@
+Registration digests, 2026-12-01
+
+The amended model in this commit (raytrace.formula.SinjabRT.amended) and the analysis files listed below were
+fixed before the analysis they describe was run. Those files are not part of this repository. The digests allow
+them to be verified when they are shared.
+
+git commit of the analysis repository   a150944cccc4e674cd90d501798f5df1388c25a0
+sha256, analysis protocol, part 1       dd5491c7d564674e7a2e988533b4c8a5ec25f5aade948de34a42056237f1c2b3
+sha256, analysis protocol, part 2       97f69586dba55739c588d461ceb101950adff5f0067bdf54037a6c6e5b92a6c0
+sha256, analysis script                 5d5fb6dde49dc29a6aefa67499c11ed77e5f9e2400692ff2c404b3e679b800ad
+sha256, dataset file                    d40e31e810d3d569d359b07a0cfe0330aae0db78c0bb06ba0667a93ddc963837

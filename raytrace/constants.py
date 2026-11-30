@@ -103,17 +103,17 @@ CAPSULAR_BAG_CONTRACTION = Constant(
           "even with perfect lens imaging this factor must be MEASURED. This is why no first-principles "
           "(pure-geometry) ELP exists. Independent of refraction (measured IOL position).")
 ELP_AXIAL_COEFF = Constant(
-    "elp_axial_coeff", 0.065, "-", "directly-measured post-op lens position vs AL (Casia2, n=87)", True,
-    sd=0.0115, notes="FRONT-surface regression slope on AL (0.0648 rounded); sd = OLS standard error (was 0.04). "
+    "elp_axial_coeff", 0.06480, "-", "directly-measured post-op lens position vs AL (Casia2, n=87)", True,
+    sd=0.0115, notes="FRONT-surface regression slope on AL (OLS, 5 decimals; was 0.065); sd = OLS standard error (was 0.04). "
                      "Longer eyes seat the IOL deeper (measured anatomy, not refraction).")
 ELP_ACD_COEFF = Constant(
-    "elp_acd_coeff", 0.66, "-", "directly-measured post-op lens position vs ACD (Casia2, n=87, R²=0.75)", True,
-    sd=0.0614, notes="FRONT-surface regression slope on ACD (0.663 rounded); sd = OLS standard error. Not fitted to refraction.")
+    "elp_acd_coeff", 0.66272, "-", "directly-measured post-op lens position vs ACD (Casia2, n=87, R²=0.75)", True,
+    sd=0.0614, notes="FRONT-surface regression slope on ACD (OLS, 5 decimals; was 0.66); sd = OLS standard error. Not fitted to refraction.")
 ELP_LT_COEFF = Constant(
-    "elp_lt_coeff", 0.32, "-", "directly-measured post-op lens position vs LT (Casia2, n=87, R²=0.75)", True,
-    sd=0.0478, notes="FRONT-surface regression slope on LT (0.319 rounded); sd = OLS standard error. Not fitted to refraction.")
+    "elp_lt_coeff", 0.31880, "-", "directly-measured post-op lens position vs LT (Casia2, n=87, R²=0.75)", True,
+    sd=0.0478, notes="FRONT-surface regression slope on LT (OLS, 5 decimals; was 0.32); sd = OLS standard error. Not fitted to refraction.")
 ELP_FRONT_INTERCEPT = Constant(
-    "elp_front_intercept", -0.3745, "mm", "OLS intercept of the front-surface regression (Casia2, n=87)", True,
+    "elp_front_intercept", -0.37449, "mm", "OLS intercept of the front-surface regression (Casia2, n=87)", True,
     sd=0.4222, notes="Degenerate with δ_IOL. Front regression (mode measured_alp): IOL anterior-surface depth.")
 
 # ── Optic-centre lens-position regression: the CANONICAL placement ────────────────────────────────
@@ -201,13 +201,191 @@ REFRACTION_LANE = Constant("refraction_lane", 6.0, "m",
                            True, notes="data protocol, not fitted; SinjabRT(lane_m=None) predicts at infinity")
 
 # ── IOL central thickness vs labelled power (thick-lens variant and finite-ray IOL surfaces) ──
-# Barzanouni 2022 (J Ophthalmic Vis Res; AS-OCT in vivo, 97 eyes, AcrySof SA60AT +11 to +35 D, R^2 = 0.985):
+# Barzanouni 2022 (J Ophthalmic Vis Res; OCT with an anterior-segment module and its built-in caliper, in vivo,
+# 97 eyes, AcrySof SA60AT +11 to +35 D, R^2 = 0.985; the paper notes that thicknesses differ between devices):
 # P = 0.04 * t(um) - 7.56  ->  t(mm) = 0.189 + 0.025 * P.  [replaces an unsourced 0.30 + 0.025*P, 2026-11-29]
 IOL_THICKNESS_INTERCEPT = Constant("iol_thickness_intercept", 0.189, "mm",
                                    "Barzanouni 2022 (AS-OCT, n=97, SA60AT): t = (P + 7.56)/0.04 um", True,
                                    notes="central thickness at 0 D; minus lenses use this value (their minimum).")
 IOL_THICKNESS_SLOPE = Constant("iol_thickness_slope", 0.025, "mm/D",
                                "Barzanouni 2022 (AS-OCT, n=97, SA60AT): 25 um per dioptre", True)
+
+# ══ Amended model A2 ══════════════════════════════════════════════════════════════════════════════════
+# Each value below comes from the literature (direct measurement or optics), from published manufacturer
+# design data, or from first principles. None is fitted to refraction. The base model (the SinjabRT defaults) uses none of them;
+# SinjabRT.amended() uses all of them except the corneal-thickness rule (term 6). That rule was registered with the
+# amendment and withdrawn after verification, before any confirmatory test: it was first seen as a trend in
+# refraction residuals, and the corneas its ratio comes from support its slope only at ordinary thicknesses. It
+# remains an option of the engine (cct_posterior) for sensitivity analyses.
+
+# Term 1. In the same eye the biometer reads a shorter axial length after the cataract is replaced by an IOL than
+# before: 0.07 to 0.11 mm in the device's pseudophakic mode. One reading of the difference is that the single index
+# of the phakic conversion overstates the length of an eye with a thick cataractous lens (Olsen and Thorwest 2005;
+# Prinz 2006); the other is that the device's theoretical pseudophakic correction is too small (Zhang 2021). The
+# studies do not decide between them. The amended model takes the first reading; a value of 0 is the second.
+AXIAL_OVERREAD = Constant(
+    "axial_overread", 0.09, "mm",
+    "difference between the phakic and the pseudophakic-mode axial length of the same eye: Zhang 2021 (TVST, "
+    "PMC8161700; IOLMaster 700, 305 eyes; -0.10 +/- 0.09), De Bernardo 2018 (-0.10 +/- 0.08) and 2022 (-0.11); "
+    "Olsen and Thorwest 2005 (0.08), Prinz 2006 (0.07) and Chang 2009 (0.10) from their abstracts", True, sensitivity_range=(0.0, 0.12),
+    notes="subtracted from the plane D length. The size is measured; that the phakic reading is the one in error is "
+          "an assumption (Zhang 2021 concludes the opposite), so the range includes 0. The studies report displayed "
+          "axial lengths (0.09 mm displayed is 0.086 mm of converted length).")
+
+# Term 2. The amended model takes the plane of focus to be the entrance of the foveal cone inner segments (the
+# external limiting membrane), 70 um in front of the apical surface of the RPE. That the eye focuses there, and
+# that the biometer's signal comes from that RPE surface, are assumptions.
+INNER_SEGMENT_IMAGE_GAP = Constant(
+    "inner_segment_image_gap", 0.07, "mm",
+    "external limiting membrane to the apical RPE at the foveal centre: inner-segment myoid 14 + ellipsoid 20 + "
+    "outer segment 35 + supracone space 1 um (Spaide and Curcio 2011, Retina 31:1609, Table 1: a scale model "
+    "assembled from histology, no SD); foveal inner-segment length 34 um in vivo (Srinivasan 2022, TVST 11(9):3); "
+    "at the foveal centre the cone aperture lies proximal to the membrane (Hoang 2002, Vis Neurosci 19:395, "
+    "abstract)", True, sensitivity_range=(0.035, 0.10),
+    notes="image plane of the amended model in front of the RPE signal; RPE_IMAGE_GAP (0.04) is the base model's value")
+
+# Term 3. An IOL is labelled with its paraxial power at 546.07 nm in a medium of index 1.336 at 35 C
+# (ISO 11979-2); an eye viewing white light is focused for about 570 nm (measured in eight phakic eyes; no
+# measurement in pseudophakic eyes was found). The corneal and aqueous indices 1.376 and 1.336 are taken as
+# label-wavelength values (the ISO convention for the medium); the dispersion formulas behind the steps put them
+# at 555 nm or at the sodium line, which the caller can test with Eye(media_dn=...).
+IOL_LABEL_WAVELENGTH = Constant(
+    "iol_label_wavelength", 546.07, "nm",
+    "ISO 11979-2 Annex A and the ISO 11979-1 definition of dioptric power (in situ, 35 C, medium 1.336)", True,
+    notes="documentation of the label condition; the engine uses the index steps below")
+REFRACTION_FOCUS_WAVELENGTH = Constant(
+    "refraction_focus_wavelength", 570.0, "nm",
+    "wavelength in focus for white light, 569 nm (SE 3.6) at a 3 mm pupil in eight cyclopleged phakic eyes (Coe, "
+    "Bradley and Thibos 2014, Optom Vis Sci 91:1167, abstract)", True,
+    sensitivity_range=(555.0, 589.3), notes="documentation; the engine uses the index steps below")
+DN_CORNEA_FOCUS = Constant(
+    "dn_cornea_label_to_focus", -0.00096, "-",
+    "Cauchy dispersion of the cornea (Atchison and Smith 2005, J Opt Soc Am A 22:29; coefficients as tabulated in "
+    "Hastings 2024, J Vis, PMC11246097, Appendix B, after Navarro 2014): 546.07 to 570 nm; the same step whichever wavelength "
+    "1.376 is taken to hold at", True)
+DN_AQUEOUS_FOCUS = Constant(
+    "dn_aqueous_label_to_focus", -0.00095, "-",
+    "Cauchy dispersion of the aqueous (Atchison and Smith 2005; coefficients as tabulated in Hastings 2024, "
+    "Appendix B): 546.07 to 570 nm", True,
+    notes="used for the vitreous too (its own step is -0.00093)")
+
+# Terms 4 and 5. Optic designs. The radii describe the optic at the label wavelength in the label medium.
+# Hoya Vivinex (XC1, XY1): the manufacturer's radii and centre thickness at three powers, as reported by
+# Nakajima 2016 (PLoS One 11:e0156227, Table 3). The three triplets give 10.00, 20.00 and 30.00 D in 1.336 only
+# at an index of 1.5440 (measured: 1.5449 +/- 0.0002 at 555 nm, dry, 25 C).
+VIVINEX_POWER_1 = Constant("vivinex_design_power_1", 10.0, "D", "Nakajima 2016 Table 3 (manufacturer's data)", True)
+VIVINEX_POWER_2 = Constant("vivinex_design_power_2", 20.0, "D", "Nakajima 2016 Table 3 (manufacturer's data)", True)
+VIVINEX_POWER_3 = Constant("vivinex_design_power_3", 30.0, "D", "Nakajima 2016 Table 3 (manufacturer's data)", True)
+VIVINEX_RA_1 = Constant("vivinex_anterior_radius_10D", 34.71, "mm", "Nakajima 2016 Table 3 (manufacturer's data)", True)
+VIVINEX_RA_2 = Constant("vivinex_anterior_radius_20D", 18.85, "mm", "Nakajima 2016 Table 3 (manufacturer's data)", True)
+VIVINEX_RA_3 = Constant("vivinex_anterior_radius_30D", 12.95, "mm", "Nakajima 2016 Table 3 (manufacturer's data)", True)
+VIVINEX_RP_1 = Constant("vivinex_posterior_radius_10D", 51.80, "mm", "Nakajima 2016 Table 3 (manufacturer's data)", True)
+VIVINEX_RP_2 = Constant("vivinex_posterior_radius_20D", 23.10, "mm", "Nakajima 2016 Table 3 (manufacturer's data)", True)
+VIVINEX_RP_3 = Constant("vivinex_posterior_radius_30D", 14.80, "mm", "Nakajima 2016 Table 3 (manufacturer's data)", True)
+VIVINEX_T_1 = Constant("vivinex_centre_thickness_10D", 0.50, "mm", "Nakajima 2016 Table 3 (manufacturer's data)", True)
+VIVINEX_T_2 = Constant("vivinex_centre_thickness_20D", 0.58, "mm", "Nakajima 2016 Table 3 (manufacturer's data)", True)
+VIVINEX_T_3 = Constant("vivinex_centre_thickness_30D", 0.79, "mm", "Nakajima 2016 Table 3 (manufacturer's data)", True)
+VIVINEX_N_LABEL = Constant(
+    "vivinex_index_label", 1.5440, "-",
+    "the index at which the manufacturer's radii and thicknesses (Nakajima 2016 Table 3) give the labelled powers "
+    "in a medium of 1.336", True, sensitivity_range=(1.5440, 1.5480),
+    notes="design-consistent index; catalogue value 1.548, measured 1.5449 at 555 nm dry at 25 C")
+VIVINEX_DN_FOCUS = Constant(
+    "vivinex_dn_label_to_focus", -0.0020, "-",
+    "three-term Cauchy curve through the XY-1's indices measured at 561, 690 and 840 nm (Nakajima 2016, Table 5), "
+    "extrapolated to 546.07 nm: step to 570 nm; Abbe number 39 (the manufacturer's 36.9 gives -0.0021)", True)
+
+# Alcon AcrySof SA60AT: posterior radius by power band from the manufacturer's cutting chart as quoted in Olsen,
+# US 9,750,602 (index 1.5542 at 550 nm); the anterior radius follows from the labelled power, the centre
+# thickness from the in vivo law above (Barzanouni 2022, this lens).
+SA60AT_RP_BAND_1 = Constant("sa60at_posterior_radius_6_to_9p5D", 75.0, "mm",
+                            "Alcon cutting chart quoted in Olsen, US 9,750,602", True)
+SA60AT_RP_BAND_2 = Constant("sa60at_posterior_radius_10_to_15p5D", 37.7, "mm",
+                            "Alcon cutting chart quoted in Olsen, US 9,750,602", True)
+SA60AT_RP_BAND_3 = Constant("sa60at_posterior_radius_16_to_25D", 25.1, "mm",
+                            "Alcon cutting chart quoted in Olsen, US 9,750,602", True,
+                            notes="also the chart value for 31 to 40 D")
+SA60AT_RP_BAND_4 = Constant("sa60at_posterior_radius_25p5_to_30D", 17.48, "mm",
+                            "Alcon cutting chart quoted in Olsen, US 9,750,602", True)
+SA60AT_BAND_START_2 = Constant("sa60at_band_2_first_power", 10.0, "D",
+                               "Alcon cutting chart quoted in Olsen, US 9,750,602", True,
+                               notes="powers below it use band 1")
+SA60AT_BAND_START_3 = Constant("sa60at_band_3_first_power", 16.0, "D",
+                               "Alcon cutting chart quoted in Olsen, US 9,750,602", True)
+SA60AT_BAND_START_4 = Constant("sa60at_band_4_first_power", 25.5, "D",
+                               "Alcon cutting chart quoted in Olsen, US 9,750,602", True)
+SA60AT_BAND_START_5 = Constant("sa60at_band_5_first_power", 31.0, "D",
+                               "Alcon cutting chart quoted in Olsen, US 9,750,602", True,
+                               notes="31 to 40 D use the band 3 radius again; a power between two bands (not a "
+                                     "catalogue power) takes the band below it")
+SA60AT_N_LABEL = Constant("sa60at_index_label", 1.5542, "-",
+                          "Alcon chart index quoted in Olsen, US 9,750,602, Table 2 (at 550 nm)", True)
+SA60AT_DN_FOCUS = Constant(
+    "sa60at_dn_label_to_focus", -0.00209, "-",
+    "three-term Cauchy curve through the indices of an AcrySof lens (SN60WC) measured at 561, 690 and 840 nm "
+    "(Nakajima 2016, Table 5, with the sign of the printed third coefficient reversed so that the curve returns the "
+    "table's own index at 555 nm and Abbe number): 1.55571 at 546.07 nm, 1.55362 at 570 nm; Abbe number 37 (Zhao "
+    "and Mainster 2007) gives -0.00215", True)
+
+# Lenses without published design data keep the base optic (equi-biconvex, thickness law above) with the
+# catalogue index of the material and a dispersion step from its Abbe number.
+ACRYSOF_N_LABEL = Constant("acrysof_index_label", 1.5542, "-",
+                           "Alcon AcrySof material: chart index quoted in Olsen, US 9,750,602 (at 550 nm)", True)
+ACRYSOF_DN_FOCUS = Constant("acrysof_dn_label_to_focus", -0.0021, "-",
+                            "AcrySof dispersion, Abbe number 37 (Zhao and Mainster 2007; Nakajima 2016)", True)
+TECNIS_N_LABEL = Constant("tecnis_acrylic_index_label", 1.47, "-",
+                          "Tecnis and Sensar hydrophobic acrylic, catalogue index (IOLCon; Zhao and Mainster 2007)", True)
+TECNIS_DN_FOCUS = Constant("tecnis_acrylic_dn_label_to_focus", -0.0012, "-",
+                           "Tecnis acrylic dispersion, Abbe number 55 (Zhao and Mainster 2007)", True,
+                           notes="a measured Abbe number of 67 (Nakajima 2016) gives -0.0010")
+ENVISTA_N_LABEL = Constant("envista_index_label", 1.54, "-", "enVista MX60, catalogue index (IOLCon)", True,
+                           notes="the manufacturer's instructions for use give 1.53 at 35 C (effect under 0.01 D)")
+ENVISTA_DN_FOCUS = Constant("envista_dn_label_to_focus", -0.0019, "-",
+                            "enVista dispersion, Abbe number 40.5 to 42 (IOLCon)", True)
+SILICONE_N_LABEL = Constant("silicone_three_piece_index_label", 1.413, "-",
+                            "STAAR AQ110NV silicone three-piece, index used by Satou 2020 (Sci Rep 10:6501)", True)
+SILICONE_DN_FOCUS = Constant("silicone_three_piece_dn_label_to_focus", -0.0014, "-",
+                             "silicone dispersion, Abbe number 42 (Zhao and Mainster 2007, a different silicone lens)",
+                             True, notes="the Abbe number of this lens was not found; taken from another silicone IOL")
+GENERIC_DN_FOCUS = Constant("generic_acrylic_dn_label_to_focus", -0.0021, "-",
+                            "dispersion step of a hydrophobic acrylic of index 1.55 (as AcrySof)", True,
+                            notes="used with N_IOL_ACRYLIC for a lens of unknown material")
+
+IOL_OPTIC_DIAMETER = Constant("iol_optic_diameter", 6.0, "mm",
+                              "optic diameter of the Hoya Vivinex XC1/XY1 and the Alcon AcrySof SA60AT (IOLCon)", True,
+                              notes="not used by the engine; it serves a sensitivity analysis that places the optic by its edge mid-plane")
+
+# Term 6. A thicker cornea of the same anterior shape has a shorter posterior radius: 1 mm per mm of thickness for
+# a uniform shell added behind. In measured corneas the slope at fixed anterior radius is -0.7 to -0.85 for
+# thicknesses of 500 to 620 um and reaches -1.0 only in a window that also trims on the ratio; over all 11,088
+# corneas that give the ratio it is +0.43, because corneas thinner than 500 um have a lower ratio. So the rule is a
+# linearised model for corneas of ordinary thickness, not a geometric identity. The ratio above holds at the mean
+# thickness of the corneas it was measured on.
+CCT_RATIO_REFERENCE = Constant(
+    "cct_of_ratio_population", 544.0, "um",
+    "mean central corneal thickness (544.3 um) of the 11,277 corneas of figshare 19636881 that give "
+    "POST_ANT_CORNEAL_RATIO", True, sd=44.5,
+    notes="posterior radius = ratio x anterior radius - (CCT - this value) when cct_posterior is set; an option, "
+          "not part of the amended model")
+
+# Term 7. The optic-centre regression refitted for the real Vivinex optic: the same 87 eyes and the same OLS as
+# ELP_CENTRE_*, with the measured anterior-surface depth (CASIA2 aqueous depth plus IOLMaster corneal thickness)
+# plus half the manufacturer's Vivinex centre thickness as target. The eyes received toric Vivinex lenses; the
+# thickness is the manufacturer's value for the non-toric model at three powers. No refraction enters the fit.
+# Residual SD 0.1453 mm.
+ELP_CENTRE_A2_INTERCEPT = Constant("elp_centre_a2_intercept", 0.25612, "mm",
+                                   "OLS intercept, optic-centre regression with the manufacturer's Vivinex "
+                                   "thickness (Casia2 figshare 22736687, n=87)", True, sd=0.41624,
+                                   notes="degenerate with δ_IOL")
+ELP_CENTRE_A2_ACD_COEFF = Constant("elp_centre_a2_acd_coeff", 0.65586, "-",
+                                   "optic-centre regression (manufacturer's Vivinex thickness) slope on ACD (Casia2, n=87)",
+                                   True, sd=0.06049)
+ELP_CENTRE_A2_LT_COEFF = Constant("elp_centre_a2_lt_coeff", 0.32538, "-",
+                                  "optic-centre regression (manufacturer's Vivinex thickness) slope on LT (Casia2, n=87)",
+                                  True, sd=0.04716)
+ELP_CENTRE_A2_AL_COEFF = Constant("elp_centre_a2_al_coeff", 0.05088, "-",
+                                  "optic-centre regression (manufacturer's Vivinex thickness) slope on AL (Casia2, n=87)",
+                                  True, sd=0.01134)
 
 # ── Geometry / misc ──────────────────────────────────────────────────────────
 VERTEX_DISTANCE = Constant("vertex_distance", 0.012, "m", "clinical standard spectacle vertex", True)
@@ -228,6 +406,19 @@ PHYSICS_CONSTANTS = [
     RETINAL_THICKNESS_OFFSET, VERTEX_DISTANCE, IOL_THICKNESS_INTERCEPT, IOL_THICKNESS_SLOPE,
     ELP_FRONT_INTERCEPT, ELP_CENTRE_INTERCEPT, ELP_CENTRE_ACD_COEFF, ELP_CENTRE_LT_COEFF, ELP_CENTRE_AL_COEFF,
     ELP_AL_REF, RPE_IMAGE_GAP, REFRACTION_LANE,
+    # amended model A2
+    AXIAL_OVERREAD, INNER_SEGMENT_IMAGE_GAP, IOL_LABEL_WAVELENGTH, REFRACTION_FOCUS_WAVELENGTH,
+    DN_CORNEA_FOCUS, DN_AQUEOUS_FOCUS,
+    VIVINEX_POWER_1, VIVINEX_POWER_2, VIVINEX_POWER_3, VIVINEX_RA_1, VIVINEX_RA_2, VIVINEX_RA_3,
+    VIVINEX_RP_1, VIVINEX_RP_2, VIVINEX_RP_3, VIVINEX_T_1, VIVINEX_T_2, VIVINEX_T_3,
+    VIVINEX_N_LABEL, VIVINEX_DN_FOCUS,
+    SA60AT_RP_BAND_1, SA60AT_RP_BAND_2, SA60AT_RP_BAND_3, SA60AT_RP_BAND_4,
+    SA60AT_BAND_START_2, SA60AT_BAND_START_3, SA60AT_BAND_START_4, SA60AT_BAND_START_5,
+    SA60AT_N_LABEL, SA60AT_DN_FOCUS,
+    ACRYSOF_N_LABEL, ACRYSOF_DN_FOCUS, TECNIS_N_LABEL, TECNIS_DN_FOCUS, ENVISTA_N_LABEL, ENVISTA_DN_FOCUS,
+    SILICONE_N_LABEL, SILICONE_DN_FOCUS, GENERIC_DN_FOCUS, IOL_OPTIC_DIAMETER,
+    CCT_RATIO_REFERENCE,
+    ELP_CENTRE_A2_INTERCEPT, ELP_CENTRE_A2_ACD_COEFF, ELP_CENTRE_A2_LT_COEFF, ELP_CENTRE_A2_AL_COEFF,
 ]
 
 # Device/biometer conventions: NOT first-principles physics; the engine must never pull these as physics.
@@ -274,7 +465,7 @@ def assert_no_outcome_fitting(constants=PHYSICS_CONSTANTS) -> None:
         assert_no_unregistered_literals()
 
 
-ENGINE_MODULES = ("eye_model", "elp", "formula", "paraxial", "finite", "analytic")
+ENGINE_MODULES = ("eye_model", "elp", "formula", "paraxial", "finite", "analytic", "iol")
 
 
 def assert_registry_complete() -> None:
@@ -311,12 +502,27 @@ def assert_regression_coeffs_registered() -> None:
     """The lens-position slopes the engine uses are exactly the registered Constants."""
     from . import elp
     want = {"measured_alp": (ELP_FRONT_INTERCEPT, ELP_ACD_COEFF, ELP_LT_COEFF, ELP_AXIAL_COEFF),
-            "measured_centre": (ELP_CENTRE_INTERCEPT, ELP_CENTRE_ACD_COEFF, ELP_CENTRE_LT_COEFF, ELP_CENTRE_AL_COEFF)}
+            "measured_centre": (ELP_CENTRE_INTERCEPT, ELP_CENTRE_ACD_COEFF, ELP_CENTRE_LT_COEFF, ELP_CENTRE_AL_COEFF),
+            "measured_centre_a2": (ELP_CENTRE_A2_INTERCEPT, ELP_CENTRE_A2_ACD_COEFF, ELP_CENTRE_A2_LT_COEFF,
+                                   ELP_CENTRE_A2_AL_COEFF)}
+    if set(want) != set(elp.COEFFS):
+        raise AssertionError(f"regression modes {sorted(elp.COEFFS)} differ from the registered ones {sorted(want)}")
     for mode, (b0, ba, bl, bal) in want.items():
         c = elp.COEFFS[mode]
         got = (c["b0"], c["b_ACD"], c["b_LT"], c["b_AL"])
         if got != (float(b0), float(ba), float(bl), float(bal)):
             raise AssertionError(f"{mode} coefficients {got} differ from the registered Constants")
+    # Behaviour, not only the tables: a default SinjabRT carries no custom coefficients and places the lens at the
+    # registered regression (the path every prediction takes).
+    from . import formula
+    for mode, (b0, ba, bl, bal) in want.items():
+        f = formula.SinjabRT(elp_mode=mode)
+        if f.coeffs is not None or f.delta_iol != 0.0:
+            raise AssertionError(f"default SinjabRT({mode}) carries coefficients or a δ: {f.coeffs!r}, {f.delta_iol!r}")
+        for acd, lt, al in ((3.0, 4.5, 23.5), (2.5, 5.0, 21.0), (3.8, 4.0, 27.0)):
+            want_elp = float(b0) + float(ba) * acd + float(bl) * lt + float(bal) * al
+            if abs(float(f.elp(acd, lt, al)) - want_elp) > 1e-12:
+                raise AssertionError(f"default SinjabRT({mode}).elp differs from the registered regression")
 
 
 # Where each device convention may be used: N_KERATOMETRIC and the Haigis pair are inverted in eye_model only.
@@ -347,7 +553,8 @@ _GUARD_TABLES = {"_ALLOWED_LITERALS", "_ALLOWED_LITERALS_BY_MODULE", "_DEVICE_CO
 _FORBIDDEN_ENGINE_NAMES = _GUARD_TABLES | {"OUTCOME_FITTED_REFERENCE", "DEVICE_CONVENTIONS"}
 # Dynamic access would let a name or a patch escape the static scan, so the engine modules may not use it.
 _DYNAMIC = {"getattr", "setattr", "delattr", "vars", "globals", "locals", "eval", "exec", "compile", "__import__",
-            "__dict__", "importlib", "__builtins__"}
+            "__dict__", "importlib", "__builtins__", "__setattr__", "__delattr__", "__getattribute__",
+            "__getattr__", "__class__"}
 
 
 def assert_engine_names_allowed(modules=ENGINE_MODULES) -> None:
@@ -399,6 +606,7 @@ _ALLOWED_LITERALS_BY_MODULE = {
     "paraxial": {200, 300, 8.0, 30.0, 40.0, 90.0},   # iteration caps; ELP, refraction and power brackets
     "finite": {3, 4, 24, 100, 0.03, 3.0, 5.0, 10.0, 60.0},  # quadratic, ray counts, pupil, start plane, bracket
     "analytic": set(),
+    "iol": {4},                                  # the 4 of the quadratic P = S - k·S² (Vivinex surface-power split)
 }
 
 

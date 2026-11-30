@@ -13,7 +13,21 @@ Model:
 
 δ_IOL is the only quantity derived from refractive outcomes: one scalar per lens model, set by `calibrate` so the
 median signed error (observed − predicted) on a calibration set is exactly zero. It plays the role of the
-A-constant. Every other number comes from constants.py, where the no-outcome-fitting guard checks it.
+A-constant. Every other number comes from constants.py, where the no-outcome-fitting guard checks it, unless
+you pass your own values (`coeffs`, a lens-position regression; `optic`, an IOL design; `media_dn`,
+`axial_overread_mm`, `image_gap_mm`, `ratio`, `n_iol`), which the guard does not check.
+
+Amended model A2: `SinjabRT.amended(lens)` is the amended model. It keeps the
+anterior cornea, the vertex, the lane, the paraxial trace and δ, and changes the following, each with a value
+that is not fitted to refraction: the plane D length is shortened by 0.09 mm (the phakic and the pseudophakic
+reading of one eye differ by this much; which of them is in error is not established); the image plane is 0.07 mm in front of the RPE signal; the IOL is built under its label condition
+(546.07 nm in 1.336) and the eye is traced at the wavelength in focus (570 nm); the optic is the lens model's own
+(iol.py: manufacturer's data for the Vivinex and the SA60AT, otherwise the base optic with the material's index);
+the optic centre is at 0.25612 + 0.65586·ACD + 0.32538·LT + 0.05088·AL − δ_IOL. The defaults of the class remain
+the base model. A sixth change was registered with the amendment and withdrawn before any confirmatory test:
+`cct_posterior` (posterior corneal radius = ratio × anterior − (CCT − 544 µm)). The corneas the ratio was measured
+on support its slope only at ordinary thicknesses, and it was first seen as a trend in refraction residuals. It
+remains an option for sensitivity analyses and is not part of `amended()`.
 
 Options (sensitivity analyses, not the canonical model): `retinal_offset` (a constant offset instead of plane D),
 `thick_iol=False`, `elp_mode` (see elp.py; "measured_alp" with iol_anchor="front" puts the thick optic's front
@@ -24,8 +38,9 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 import numpy as np
 
-from . import eye_model, elp as elpmod
-from .constants import POST_ANT_CORNEAL_RATIO, N_IOL_ACRYLIC, REFRACTION_LANE
+from . import eye_model, elp as elpmod, iol as iolmod
+from .constants import (POST_ANT_CORNEAL_RATIO, N_IOL_ACRYLIC, REFRACTION_LANE, AXIAL_OVERREAD,
+                        INNER_SEGMENT_IMAGE_GAP)
 
 
 def _check_biometry(**kw):
@@ -55,24 +70,63 @@ class SinjabRT:
     lane_m: float | None = float(REFRACTION_LANE) # refraction lane (m); None = far point at infinity
     sa_pupil_mm: float | None = None              # None = paraxial (canonical)
     q_iol: float = 0.0                            # IOL asphericity, used only with sa_pupil_mm
+    coeffs: elpmod.RegressionCoeffs | None = None # custom lens-position regression (elp.RegressionCoeffs) for the
+    #   regression modes, for example a refit on another lens-position cohort; None = the registered constants.
+    #   δ_IOL is degenerate with b0: calibrate δ_IOL with the same coeffs it will be used with.
+    # amended model A2; the defaults are the base model, SinjabRT.amended() sets all of them
+    axial_overread_mm: float = 0.0                # subtracted from the plane D length (mm)
+    image_gap_mm: float | None = None             # image plane in front of the RPE signal (mm); None = 0.04
+    chromatic: bool = False                       # label condition for the IOL, focus wavelength for the trace
+    media_dn: tuple | None = None                 # (cornea, aqueous) index steps for `chromatic`; None = registered
+    cct_posterior: bool = False                   # posterior corneal radius follows the corneal thickness
+    optic: iolmod.IOLDesign | None = None         # the lens model's optic (iol.design); None = the base optic
 
     def __post_init__(self):
         if self.elp_mode not in elpmod.MODES:
             raise ValueError(f"unknown elp_mode {self.elp_mode!r}; expected one of {elpmod.MODES}")
         if self.iol_anchor not in ("centre", "front"):
             raise ValueError(f"iol_anchor must be 'centre' or 'front', got {self.iol_anchor!r}")
+        if self.coeffs is not None:
+            if self.elp_mode not in elpmod.COEFFS:
+                raise ValueError(f"coeffs apply only to the regression modes {tuple(elpmod.COEFFS)}")
+            if not isinstance(self.coeffs, elpmod.RegressionCoeffs):
+                raise ValueError("coeffs must be an elp.RegressionCoeffs(b0=..., b_ACD=..., b_LT=..., b_AL=...); "
+                                "for a mapping use elp.as_regression_coeffs(mapping)")
         _lane_term(self.lane_m)
+        eye_model.check_options(retinal_offset=self.retinal_offset, thick_iol=self.thick_iol,
+                                sa_pupil_mm=self.sa_pupil_mm, n_iol=self.n_iol,
+                                axial_overread_mm=self.axial_overread_mm, image_gap_mm=self.image_gap_mm,
+                                chromatic=self.chromatic, media_dn=self.media_dn,
+                                cct_posterior=self.cct_posterior, optic=self.optic)
+
+    @classmethod
+    def amended(cls, lens=None, **kw):
+        """The amended model A2 for a lens model.
+
+        lens: a key of iol.DESIGNS ("vivinex", "sa60at", "acrysof", "tecnis", "envista", "silicone"), an
+        iol.IOLDesign, or None for a lens of unknown material (the base optic at index 1.55). Keyword arguments
+        override single terms (sensitivity analyses; `cct_posterior=True` applies the withdrawn corneal-thickness
+        rule). δ_IOL must be calibrated for the model it is used with."""
+        if "optic" in kw:
+            raise ValueError("pass the lens model as the first argument of amended(), not as optic=")
+        base = dict(elp_mode="measured_centre_a2", axial_overread_mm=float(AXIAL_OVERREAD),
+                    image_gap_mm=float(INNER_SEGMENT_IMAGE_GAP), chromatic=True, optic=iolmod.design(lens))
+        base.update(kw)
+        return cls(**base)
 
     def _eye(self, AL, K1, K2, CCT_um):
         return eye_model.Eye(AL=AL, K1=K1, K2=K2, CCT_um=CCT_um, ratio=self.ratio, n_iol=self.n_iol,
                              retinal_offset=self.retinal_offset, thick_iol=self.thick_iol,
-                             iol_anchor=self.iol_anchor, sa_pupil_mm=self.sa_pupil_mm, Q_iol=self.q_iol)
+                             iol_anchor=self.iol_anchor, sa_pupil_mm=self.sa_pupil_mm, Q_iol=self.q_iol,
+                             axial_overread_mm=self.axial_overread_mm, image_gap_mm=self.image_gap_mm,
+                             chromatic=self.chromatic, media_dn=self.media_dn,
+                             cct_posterior=self.cct_posterior, optic=self.optic)
 
     def elp(self, ACD, LT, AL):
         """Lens position (mm) after δ_IOL: the optic centre (thick IOL, iol_anchor "centre"), the front surface
         (iol_anchor "front") or the principal plane (thin IOL). The canonical pairings are "measured_centre" with
         the centre anchor and "measured_alp" with the front anchor or a thin IOL."""
-        return elpmod.elp_raw(ACD, LT, self.elp_mode, AL=AL) - self.delta_iol
+        return elpmod.elp_raw(ACD, LT, self.elp_mode, coeffs=self.coeffs, AL=AL) - self.delta_iol
 
     def with_delta(self, delta_iol):
         return replace(self, delta_iol=float(delta_iol))
@@ -119,7 +173,7 @@ class SinjabRT:
     @classmethod
     def calibrate_to_elp(cls, ACD, LT, elp_reference, elp_mode="measured_centre", AL=None, **kw):
         """δ_IOL so the mean model ELP equals the mean of a reference ELP set (not the formula's calibration)."""
-        d = elpmod.calibrate_delta_iol(ACD, LT, elp_reference, mode=elp_mode, AL=AL)
+        d = elpmod.calibrate_delta_iol(ACD, LT, elp_reference, mode=elp_mode, coeffs=kw.get("coeffs"), AL=AL)
         return cls(delta_iol=d, elp_mode=elp_mode, **kw)
 
 
@@ -132,8 +186,9 @@ def solve_delta(predict, observed, stat="median", bracket=(-1.0, 1.0), xtol=1e-9
 
     When every implanted power has the same sign, every prediction moves the same way with δ (ELP = raw − δ),
     so the aggregate error is monotone and the root unique; the bracket widens 0.5 mm at a time until it holds
-    a sign change. With `scan_step` (mm) the whole window is scanned first and an error is raised unless
-    exactly one zero is found (use it when powers have mixed signs). If no root lies inside `limits` (near-zero
+    a sign change. With `scan_step` (mm) the whole window is scanned on that grid first and an error is raised
+    unless exactly one sign change is found (use it when powers have mixed signs; two zeros closer than one step
+    are not seen). If no root lies inside `limits` (near-zero
     implanted powers barely respond to lens position) it raises, rather than return a clamped value.
     """
     from scipy.optimize import brentq
@@ -145,9 +200,13 @@ def solve_delta(predict, observed, stat="median", bracket=(-1.0, 1.0), xtol=1e-9
         vals = np.array([f(d) for d in grid])
         ch = np.where(np.sign(vals[:-1]) * np.sign(vals[1:]) < 0)[0]
         zeros = grid[vals == 0]
-        if len(ch) + len(zeros) != 1:
-            raise ValueError(f"solve_delta: {len(ch) + len(zeros)} zeros of the {stat} error for δ in {limits} mm "
-                             f"(mixed-sign powers); δ is not unique")
+        nz = len(ch) + len(zeros)
+        if nz == 0:
+            raise ValueError(f"solve_delta: no zero of the {stat} error for δ in {limits} mm "
+                             f"(scanned on a {scan_step} mm grid)")
+        if nz > 1:
+            raise ValueError(f"solve_delta: {nz} zeros of the {stat} error for δ in {limits} mm "
+                             f"(scanned on a {scan_step} mm grid); δ is not unique")
         if len(zeros):
             return float(zeros[0])
         return float(brentq(f, grid[ch[0]], grid[ch[0] + 1], xtol=xtol))

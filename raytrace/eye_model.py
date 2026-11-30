@@ -22,6 +22,12 @@ photoreceptor plane 0.04 mm in front of it. A number gives a constant offset ins
 
 Predicted refraction is the far-point refraction at the spectacle plane (vertex 12 mm). The refraction-lane term
 belongs to the formula (formula.SinjabRT), not to the eye.
+
+The amended model A2 adds six options, all off by default (the defaults are the base model):
+`axial_overread_mm` (subtracted from the plane D length), `image_gap_mm` (image plane in front of the RPE signal),
+`chromatic` (the IOL is built under its label condition, 546.07 nm in 1.336, and the eye is traced at the
+wavelength in focus, 570 nm), `media_dn` (other index steps for that trace), `cct_posterior` (posterior corneal radius = ratio × anterior − (CCT − 544 µm)) and
+`optic` (an iol.IOLDesign: the lens model's own radii and thickness).
 """
 from __future__ import annotations
 import warnings
@@ -29,32 +35,15 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import paraxial
+from .iol import IOLDesign, generic as _generic_optic
+from .iol import thickness_law_mm as _iol_thickness_mm                    # the base thickness law
+from .iol import equibiconvex_surface_power as _equibiconvex_surface_power  # noqa: F401  (re-exported)
 from .constants import (N_CORNEA, N_AQUEOUS, N_VITREOUS, N_IOL_ACRYLIC, N_KERATOMETRIC,
                         POST_ANT_CORNEAL_RATIO, Q_CORNEA_ANT, HAIGIS_AL_SLOPE, HAIGIS_AL_INTERCEPT,
-                        RPE_IMAGE_GAP, IOL_THICKNESS_INTERCEPT, IOL_THICKNESS_SLOPE)
+                        RPE_IMAGE_GAP, DN_CORNEA_FOCUS, DN_AQUEOUS_FOCUS, CCT_RATIO_REFERENCE)
 
 _KERATOMETRIC_CONST = (float(N_KERATOMETRIC) - 1.0) * 1000.0   # 337.5
 _SA_RAYS = 16                                                    # rays per meridian for the SA term
-
-
-def _iol_thickness_mm(P_iol: float) -> float:
-    """IOL central thickness (mm) vs labelled power: t = 0.189 + 0.025·P (Barzanouni 2022, AS-OCT in vivo,
-    SA60AT, +11 to +35 D; extrapolated outside that range). Minus lenses keep the 0 D value."""
-    return float(IOL_THICKNESS_INTERCEPT) + float(IOL_THICKNESS_SLOPE) * max(P_iol, 0.0)
-
-
-def _equibiconvex_surface_power(P_total: float, t_mm: float, n_iol: float):
-    """Decompose a thick equi-biconvex IOL total power into its (equal) surface powers.
-
-    P_total = 2p − (t/n)·p²  with symmetric surrounding media (aqueous=vitreous). Returns p (D).
-    """
-    k = (t_mm / 1000.0) / n_iol
-    if k < 1e-12 or abs(P_total) < 1e-9:          # thin limit or a plano optic
-        return P_total / 2.0
-    disc = 1.0 - k * P_total
-    if disc < 0:
-        disc = 0.0
-    return (1.0 - np.sqrt(disc)) / k
 
 
 def image_offset_D(AL, gap_mm=None):
@@ -65,6 +54,49 @@ def image_offset_D(AL, gap_mm=None):
     AL = np.asarray(AL, float)
     out = AL - (float(HAIGIS_AL_SLOPE) * AL + float(HAIGIS_AL_INTERCEPT) - g)
     return float(out) if out.ndim == 0 else out
+
+
+def check_options(*, retinal_offset, thick_iol, sa_pupil_mm, n_iol, axial_overread_mm, image_gap_mm, chromatic,
+                  media_dn, cct_posterior, optic):
+    """Refuse option values and combinations that have no defined meaning (ValueError)."""
+    def number(name, v, low=None):
+        if isinstance(v, (bool, np.bool_)) or not isinstance(v, (int, float, np.integer, np.floating)) \
+                or not np.isfinite(v):
+            raise ValueError(f"{name} must be a finite number, got {v!r}")
+        if low is not None and v < low:
+            raise ValueError(f"{name} must not be below {low}, got {v!r}")
+    number("n_iol", n_iol)
+    if not n_iol > float(N_AQUEOUS):
+        raise ValueError(f"n_iol must exceed the index of the aqueous ({float(N_AQUEOUS)}), got {n_iol!r}")
+    number("axial_overread_mm", axial_overread_mm)        # a per-eye form may be slightly negative
+    if image_gap_mm is not None:
+        number("image_gap_mm", image_gap_mm, 0.0)
+    for name, v in (("chromatic", chromatic), ("cct_posterior", cct_posterior)):
+        if not isinstance(v, (bool, np.bool_)):
+            raise ValueError(f"{name} must be True or False, got {v!r}")
+    gap_set = image_gap_mm is not None and image_gap_mm != float(RPE_IMAGE_GAP)
+    a2 = (axial_overread_mm != 0.0 or gap_set or chromatic or cct_posterior or optic is not None)
+    if optic is not None and not isinstance(optic, IOLDesign):
+        raise ValueError("optic must be an iol.IOLDesign (see iol.design) or None")
+    if retinal_offset is not None and (axial_overread_mm != 0.0 or image_gap_mm is not None):
+        raise ValueError("axial_overread_mm and image_gap_mm describe plane D; they cannot be combined with a "
+                         "constant retinal_offset")
+    if media_dn is not None:
+        if not chromatic:
+            raise ValueError("media_dn applies to a chromatic trace only")
+        if not isinstance(media_dn, tuple) or len(media_dn) != 2:
+            raise ValueError("media_dn must be a tuple of two numbers (cornea, aqueous)")
+        for v in media_dn:
+            number("media_dn", v)
+    if optic is not None and n_iol != float(N_IOL_ACRYLIC):
+        raise ValueError("n_iol and optic both given: the optic carries its own index")
+    if chromatic and optic is None and n_iol != float(N_IOL_ACRYLIC):
+        raise ValueError("a chromatic trace with a custom n_iol needs an iol.IOLDesign (the dispersion step "
+                         "belongs to the material)")
+    if a2 and not thick_iol:
+        raise ValueError("the options of the amended model need the thick IOL")
+    if a2 and sa_pupil_mm:
+        raise ValueError("the finite-ray spherical-aberration term is available for the base model only")
 
 
 @dataclass
@@ -88,6 +120,19 @@ class Eye:
     sa_pupil_mm: float | None = None           # None = paraxial only (the default and the canonical model)
     Q_cornea: float = float(Q_CORNEA_ANT)      # anterior corneal asphericity (Kiely 1982 population mean)
     Q_iol: float = 0.0                         # IOL optic asphericity (0 = spherical)
+    # amended model A2; the defaults below are the base model
+    axial_overread_mm: float = 0.0             # subtracted from the plane D length (cornea to RPE)
+    image_gap_mm: float | None = None          # image plane in front of the RPE signal; None = 0.04 mm (base model)
+    chromatic: bool = False                    # IOL built at its label condition, eye traced at the focus wavelength
+    media_dn: tuple | None = None              # (cornea, aqueous) index steps of a chromatic trace; None = registered
+    cct_posterior: bool = False                # posterior corneal radius follows the corneal thickness
+    optic: IOLDesign | None = None             # None = equi-biconvex optic of index n_iol (base model)
+
+    def __post_init__(self):
+        check_options(retinal_offset=self.retinal_offset, thick_iol=self.thick_iol, sa_pupil_mm=self.sa_pupil_mm,
+                      n_iol=self.n_iol, axial_overread_mm=self.axial_overread_mm, image_gap_mm=self.image_gap_mm,
+                      chromatic=self.chromatic, media_dn=self.media_dn, cct_posterior=self.cct_posterior,
+                      optic=self.optic)
 
     # ── derived geometry ──
     @property
@@ -109,15 +154,40 @@ class Eye:
     @property
     def offset_mm(self) -> float:
         """Distance (mm) from the displayed AL back to the image plane (positive = in front of it)."""
-        return image_offset_D(self.AL) if self.retinal_offset is None else float(self.retinal_offset)
+        if self.retinal_offset is not None:
+            return float(self.retinal_offset)
+        return image_offset_D(self.AL, self.image_gap_mm) + float(self.axial_overread_mm)
+
+    @property
+    def R_post_mm(self) -> float:
+        """Posterior corneal radius (mm): ratio × anterior, and with `cct_posterior` minus the excess of the
+        corneal thickness over the mean thickness of the corneas the ratio was measured on (a linearised rule; see constants.py)."""
+        r = self.ratio * self.R_ant_mm
+        if self.cct_posterior:
+            r = r - (self.CCT_um - float(CCT_RATIO_REFERENCE)) / 1000.0
+        return r
+
+    def _indices(self):
+        """(cornea, aqueous, vitreous) indices of the trace: the label-wavelength values, or with `chromatic`
+        those values plus the dispersion step to the wavelength in focus."""
+        if not self.chromatic:
+            return self.n_cornea, self.n_aqueous, self.n_vitreous
+        dc, da = ((float(DN_CORNEA_FOCUS), float(DN_AQUEOUS_FOCUS)) if self.media_dn is None
+                  else (float(self.media_dn[0]), float(self.media_dn[1])))
+        return self.n_cornea + dc, self.n_aqueous + da, self.n_vitreous + da
 
     def _cornea_elements(self):
         """True two-surface cornea: [refract ant, transfer CCT, refract post]."""
+        n_c, n_aq, _ = self._indices()
         R_ant_m = self.R_ant_mm / 1000.0
-        R_post_m = (self.ratio * self.R_ant_mm) / 1000.0
-        P_ant = (self.n_cornea - 1.0) / R_ant_m              # air → cornea
-        P_post = (self.n_aqueous - self.n_cornea) / R_post_m  # cornea → aqueous
-        return [("refract", P_ant), ("transfer", self.n_cornea, self.CCT_mm), ("refract", P_post)]
+        R_post_m = self.R_post_mm / 1000.0
+        P_ant = (n_c - 1.0) / R_ant_m              # air → cornea
+        P_post = (n_aq - n_c) / R_post_m           # cornea → aqueous
+        return [("refract", P_ant), ("transfer", n_c, self.CCT_mm), ("refract", P_post)]
+
+    def _design(self) -> IOLDesign:
+        """The optic traced: the given design, or the base equi-biconvex optic of index n_iol."""
+        return self.optic if self.optic is not None else _generic_optic(self.n_iol)
 
     # ── models ──
     def thin_model(self, ELP: float):
@@ -132,27 +202,28 @@ class Eye:
 
         dz_mm moves the image plane back (the spherical-aberration best-focus shift; 0 = paraxial)."""
         cornea = self._cornea_elements()
-        n_aq, n_iol = self.n_aqueous, self.n_iol
+        _, n_aq, n_vit = self._indices()
         CCT_mm = self.CCT_mm
         img = self.AL - self.offset_mm + dz_mm
 
         if not self.thick_iol:
             def model(P):
                 els = cornea + [("transfer", n_aq, ELP - CCT_mm), ("refract", P)]
-                return els, self.n_vitreous, img - ELP
+                return els, n_vit, img - ELP
             return model
 
+        design, chromatic = self._design(), self.chromatic
+
         def model(P):
-            t = _iol_thickness_mm(P)
-            p = _equibiconvex_surface_power(P, t, n_iol)
+            F1, F2, t, n_iol = design.surface_powers(P, n_aq, chromatic)
             front = self._front(ELP, t)
             els = cornea + [
                 ("transfer", n_aq, front - CCT_mm),
-                ("refract", p),
+                ("refract", F1),
                 ("transfer", n_iol, t),
-                ("refract", p),
+                ("refract", F2),
             ]
-            return els, self.n_vitreous, img - (front + t)
+            return els, n_vit, img - (front + t)
         return model
 
     def _front(self, ELP, t):

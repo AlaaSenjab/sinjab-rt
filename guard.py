@@ -31,7 +31,8 @@ def main():
                        capture_output=True, text=True)
     if r.returncode != 0:
         print("GUARD FAIL (correctness): run_all.py did not pass")
-        print(r.stdout[-800:])
+        print(r.stdout)
+        print(r.stderr, file=sys.stderr)
         return 1
 
     print("GUARD PASS: purity + correctness intact")

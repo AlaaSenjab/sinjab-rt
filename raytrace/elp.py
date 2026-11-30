@@ -15,14 +15,19 @@ first-principles geometry either: the ACD slope below 1 captures the bag contrac
 (formula.SinjabRT.calibrate). It is the only outcome-derived quantity in the formula, the A-constant
 equivalent, and it is degenerate with b0.
 
+Amended model A2: mode "measured_centre_a2" is the same regression with the manufacturer's Vivinex centre
+thickness in the target (the 87 eyes carry that lens): (0.25612, 0.65586, 0.32538, 0.05088), residual SD 0.1453 mm.
+
 Other modes are kept for sensitivity analyses:
-- "measured_alp": the same regression on the IOL ANTERIOR-SURFACE depth (front placement; slopes 0.66, 0.32, 0.065,
-  intercept −0.3745);
+- "measured_alp": the same regression on the IOL ANTERIOR-SURFACE depth (front placement; slopes 0.66272, 0.31880,
+  0.06480, intercept −0.37449);
 - "bag_mechanics": the Satou form c_bag·(ACD + f_eq·LT) + b_AL·(AL − AL_ref);
 - "geometric": the equatorial plane from population lens radii (ACD + d_eq(LT)), slope 1 on ACD; reference only.
 An unknown mode raises ValueError. Every mode needs AL except "geometric".
 """
 from __future__ import annotations
+import math
+from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import brentq
 
@@ -36,7 +41,7 @@ _R_MIN_MM = 0.1                   # smallest semi-diameter searched
 _R_MAX_FRAC = 0.999               # largest, as a fraction of the smaller lens radius
 _LT_MIN_MM = 0.2                  # lens thickness floor for the solve
 
-MODES = ("measured_centre", "measured_alp", "bag_mechanics", "geometric")
+MODES = ("measured_centre", "measured_centre_a2", "measured_alp", "bag_mechanics", "geometric")
 
 
 def _sag(R, r):
@@ -69,6 +74,29 @@ def elp_geometric(ACD, LT, delta_iol):
     return np.asarray(ACD, float) + equatorial_depth(LT) - delta_iol
 
 
+@dataclass(frozen=True)
+class RegressionCoeffs:
+    """A lens-position regression b0 + b_ACD·ACD + b_LT·LT + b_AL·AL (mm; b_AL = 0 for none), for use as
+    SinjabRT(coeffs=...). Immutable and hashable; every value must be a finite number.
+
+    The target depends on the mode: "measured_centre" predicts the optic-centre depth from the anterior corneal
+    surface (the measured anterior-surface depth of the IOL plus half its central thickness, the engine's
+    0.189 + 0.025·max(P, 0) mm); "measured_centre_a2" the same with half the lens model's own centre thickness
+    (iol.IOLDesign.thickness_mm); "measured_alp" predicts the anterior-surface depth. ACD is measured from the
+    corneal epithelium and AL is the biometer's displayed axial length. Fit it on MEASURED post-operative lens
+    positions: a regression fitted to positions back-solved from refraction is outcome-fitted, and the
+    no-outcome-fitting guard, which checks the registered constants only, cannot see it."""
+    b0: float
+    b_ACD: float
+    b_LT: float
+    b_AL: float
+
+    def __post_init__(self):
+        for name, v in (("b0", self.b0), ("b_ACD", self.b_ACD), ("b_LT", self.b_LT), ("b_AL", self.b_AL)):
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+                raise ValueError(f"RegressionCoeffs.{name} must be a finite number, got {v!r}")
+
+
 def _coeffs(b0, ba, bl, bal, source):
     return {"b0": float(b0), "b_ACD": float(ba), "b_LT": float(bl), "b_AL": float(bal), "source": source}
 
@@ -79,7 +107,12 @@ MEASURED_CENTRE_COEFFS = _coeffs(C.ELP_CENTRE_INTERCEPT, C.ELP_CENTRE_ACD_COEFF,
                                  "measured post-op optic-centre depth, Casia2 figshare 22736687 (n=87)")
 MEASURED_ALP_COEFFS = _coeffs(C.ELP_FRONT_INTERCEPT, C.ELP_ACD_COEFF, C.ELP_LT_COEFF, C.ELP_AXIAL_COEFF,
                               "measured post-op anterior-surface depth, Casia2 figshare 22736687 (n=87)")
-COEFFS = {"measured_centre": MEASURED_CENTRE_COEFFS, "measured_alp": MEASURED_ALP_COEFFS}
+MEASURED_CENTRE_A2_COEFFS = _coeffs(C.ELP_CENTRE_A2_INTERCEPT, C.ELP_CENTRE_A2_ACD_COEFF, C.ELP_CENTRE_A2_LT_COEFF,
+                                    C.ELP_CENTRE_A2_AL_COEFF,
+                                    "measured post-op optic-centre depth with the manufacturer's Vivinex thickness, "
+                                    "Casia2 figshare 22736687 (n=87)")
+COEFFS = {"measured_centre": MEASURED_CENTRE_COEFFS, "measured_centre_a2": MEASURED_CENTRE_A2_COEFFS,
+          "measured_alp": MEASURED_ALP_COEFFS}
 
 
 def _need_al(AL, mode):
@@ -91,20 +124,30 @@ def _need_al(AL, mode):
 _COEFF_KEYS = {"b0", "b_ACD", "b_LT", "b_AL"}
 
 
-def elp_regression(ACD, LT, AL, coeffs):
-    """b0 + b_ACD·ACD + b_LT·LT + b_AL·AL (mm), before δ_IOL. `coeffs` needs exactly these four numeric keys
-    (plus an optional "source"); set b_AL to 0 for a regression without AL."""
+def as_regression_coeffs(coeffs):
+    """A RegressionCoeffs from a RegressionCoeffs or from a mapping with exactly the keys b0, b_ACD, b_LT, b_AL
+    (plus an optional "source"); the values are validated either way."""
+    if isinstance(coeffs, RegressionCoeffs):
+        return coeffs
     extra = set(coeffs) - _COEFF_KEYS - {"source"}
     if _COEFF_KEYS - set(coeffs) or extra:
         raise ValueError(f"coeffs needs keys {sorted(_COEFF_KEYS)}; missing {sorted(_COEFF_KEYS - set(coeffs))}, "
                          f"unsupported {sorted(extra)}")
-    return (coeffs["b0"] + coeffs["b_ACD"] * np.asarray(ACD, float) + coeffs["b_LT"] * np.asarray(LT, float)
-            + coeffs["b_AL"] * _need_al(AL, "regression"))
+    return RegressionCoeffs(coeffs["b0"], coeffs["b_ACD"], coeffs["b_LT"], coeffs["b_AL"])
+
+
+def elp_regression(ACD, LT, AL, coeffs):
+    """b0 + b_ACD·ACD + b_LT·LT + b_AL·AL (mm), before δ_IOL, for a RegressionCoeffs or a mapping with exactly
+    these four numeric keys (plus an optional "source"); set b_AL to 0 for a regression without AL."""
+    c = as_regression_coeffs(coeffs)
+    return (c.b0 + c.b_ACD * np.asarray(ACD, float) + c.b_LT * np.asarray(LT, float)
+            + c.b_AL * _need_al(AL, "regression"))
 
 
 def elp_measured_alp(ACD, LT, AL=None, coeffs=None, delta_iol=0.0):
     """Front-placement ELP (mm): the anterior-surface regression minus δ_IOL."""
-    return elp_regression(ACD, LT, _need_al(AL, "measured_alp"), coeffs or MEASURED_ALP_COEFFS) - delta_iol
+    return elp_regression(ACD, LT, _need_al(AL, "measured_alp"),
+                          MEASURED_ALP_COEFFS if coeffs is None else coeffs) - delta_iol
 
 
 def elp_bag_mechanics(ACD, LT, AL):
@@ -120,9 +163,12 @@ def elp_bag_mechanics(ACD, LT, AL):
 
 
 def elp_raw(ACD, LT, mode="measured_centre", coeffs=None, AL=None):
-    """Uncalibrated ELP (mm) before the single δ_IOL offset. See the module docstring for the modes."""
+    """Uncalibrated ELP (mm) before the single δ_IOL offset. See the module docstring for the modes. `coeffs`
+    (None = the registered constants) applies to the regression modes only and raises with any other mode."""
     if mode in COEFFS:
-        return elp_regression(ACD, LT, _need_al(AL, mode), coeffs or COEFFS[mode])
+        return elp_regression(ACD, LT, _need_al(AL, mode), COEFFS[mode] if coeffs is None else coeffs)
+    if coeffs is not None:
+        raise ValueError(f"coeffs apply only to the regression modes {tuple(COEFFS)}, not {mode!r}")
     if mode == "bag_mechanics":
         return elp_bag_mechanics(ACD, LT, AL)
     if mode == "geometric":
