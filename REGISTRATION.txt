@@ -49,3 +49,23 @@ sha256, registration                    e869dcaee7070ee5a15bf30992152c2164725ed3
 sha256, analysis script                 e539abb95370bc9202ba3e39fd6fe9303d382c6e692b5a1aca57454805f21a5c
 sha256, analysis statistics             6234a327d1c48ec380f47ab3f4d7c1b905e4e02ca64a6c599771d8066e6bef43
 sha256, dataset file                    1eec265a369e39523994c2a1e6e5258558fcfdf647e6a23d1eb8944c159d7f08
+
+Fifth entry, 2026-12-01
+
+A third analysis was registered, on the open dataset of the fourth entry: two public calculators, whose
+predictions for these eyes were collected for the first time, are scored beside the model, and it is tested
+whether the lens position measured after surgery improves them. Its files were fixed before the analysis was
+run. An independent review before the run found that one condition of its primary outcome could be forecast from
+the result of the second analysis and the collected predictions; the registration records the forecast, and the
+condition was not changed. The engine in this repository is unchanged since the fourth entry.
+
+git commit of the analysis repository   c8b798af00a28f5b065ced7f2cd57e8dad6860ba
+git commit of the scored analysis code  b92a6c219ab36e76718495961e1fa747fa61bd1b
+sha256, registration                    cf13f7c119a3e2f4e33fdc3981ba1f8e082bbcec2017d50843c4c62712a2b7af
+sha256, analysis script                 88431c532916853afda453b520a95cf59a318105badbdf95f0bcb1f34952ce2f
+sha256, analysis statistics             d41c9eabd87df4ce134863ef62a841a1d7b2710ba66253ac076148b641394977
+sha256, analysis report                 ea9fa4e1140a6e3cc0e3eba8fe6c6205909fcd519e4d05ecb5263c0c65ca9b89
+sha256, classical formulas              3a362a699fe8a917659bc3b82a2b5a58cb7c89812d9861f87f6e03608965d938
+sha256, collected predictions, first    4637bc1626388b1fca8c2591f66c0a27c5bea9e6b24579e70063a6937e42c57c
+sha256, collected predictions, second   1ea422fe2fee07b61e3066e45a2dc27eab913812f63222e1dc558db016182c1a
+sha256, dataset file                    1eec265a369e39523994c2a1e6e5258558fcfdf647e6a23d1eb8944c159d7f08
