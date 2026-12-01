@@ -21,3 +21,16 @@ sha256, analysis protocol, part 1       53ed472b50ddf6bdf8c602059b9494f3354e269f
 sha256, analysis protocol, part 2       9425d3cbe4ad885df61456b10defbd7d5cd7f9009e1a5f4625fb8ba1f3547c1f
 sha256, analysis script                 7a9411a92ca6477cf8f28ff1fabd2562d76789bec4e40d5fa38e7866091c2c53
 sha256, dataset file                    d40e31e810d3d569d359b07a0cfe0330aae0db78c0bb06ba0667a93ddc963837
+
+Third entry, 2026-12-01
+
+The second run also stopped at the identity check, again before anything was scored. One record of the dataset
+holds an impossible value, which the analysis filter removes but the check had counted. The identity of the data
+was then settled by reproducing the descriptive table of the dataset's publication, and the check was corrected.
+The analysis itself, and the engine in this repository, are unchanged since the first entry.
+
+git commit of the analysis repository   e49c991ac870bfa22f0887554c46e5f17a1907d8
+sha256, analysis protocol, part 1       ee1013c3bf2ebdc6a5eecec68f772c1183b45eb711c3c5925e15a8cd8a600566
+sha256, analysis protocol, part 2       e65349d381f7a42a1ebed6ba33e0916738b8dae3559e77f740884e8643a65389
+sha256, analysis script                 bccb2070cf9c85898aba8761ea12aec2c34214bd164a2235273581f7e83aca95
+sha256, dataset file                    d40e31e810d3d569d359b07a0cfe0330aae0db78c0bb06ba0667a93ddc963837
