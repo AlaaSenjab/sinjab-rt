@@ -34,3 +34,18 @@ sha256, analysis protocol, part 1       ee1013c3bf2ebdc6a5eecec68f772c1183b45eb7
 sha256, analysis protocol, part 2       e65349d381f7a42a1ebed6ba33e0916738b8dae3559e77f740884e8643a65389
 sha256, analysis script                 bccb2070cf9c85898aba8761ea12aec2c34214bd164a2235273581f7e83aca95
 sha256, dataset file                    d40e31e810d3d569d359b07a0cfe0330aae0db78c0bb06ba0667a93ddc963837
+
+Fourth entry, 2026-12-01
+
+A second analysis was registered: on an independent open dataset, whether replacing one input of the model by a
+measurement of the same quantity reduces the refraction error (three pre-specified comparisons). Its files were
+fixed before the analysis was run. In this commit the wording of several comments and source notes in
+raytrace/constants.py was corrected against the primary sources, and the stated plausible range of one constant
+was changed; no value used by the model changed.
+
+git commit of the analysis repository   f0271efc7389017674208dbc4be6eeed01876ee4
+git commit of the scored analysis code  0c7b530071497866e5d2ed343c5c6148f04c5b4f
+sha256, registration                    e869dcaee7070ee5a15bf30992152c2164725ed399680f93f5f308884882d949
+sha256, analysis script                 e539abb95370bc9202ba3e39fd6fe9303d382c6e692b5a1aca57454805f21a5c
+sha256, analysis statistics             6234a327d1c48ec380f47ab3f4d7c1b905e4e02ca64a6c599771d8066e6bef43
+sha256, dataset file                    1eec265a369e39523994c2a1e6e5258558fcfdf647e6a23d1eb8944c159d7f08

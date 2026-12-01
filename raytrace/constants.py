@@ -151,7 +151,10 @@ ELP_AL_REF = Constant("elp_al_reference", 23.5, "mm", "reference AL of the bag-m
 # [CORRECTED 2026-11-29: the earlier value +0.14 mm assumed the displayed AL ends at the RPE and subtracted
 #  a photoreceptor-band thickness, which put the image plane 0.14 mm in FRONT of the measured AL. Both the
 #  sign and the size were wrong.]
-# CAUTION: Wang-Koch / Cooke CMAL AL "adjustments" are OUTCOME-FITTED, excluded.
+# CAUTION: the Wang-Koch AL adjustment is fitted to refractive outcomes and is excluded. Cooke's CMAL is a different
+# thing: a regression of the sum-of-segments (optical) length on AL and lens thickness (Cooke and Cooke 2019,
+# J Cataract Refract Surg 45:351), not fitted to refraction. It is not used here: its AL slope (0.9586) is the slope
+# plane D already has (0.9571), and what it adds is a lens-thickness term.
 # [2026-11-30] The CANONICAL image plane is now plane D (below), which inverts the device's own AL
 # conversion. This constant offset remains available (Eye(retinal_offset=...)) as a documented alternative.
 RETINAL_THICKNESS_OFFSET = Constant(
@@ -164,15 +167,20 @@ RETINAL_THICKNESS_OFFSET = Constant(
           "plus calibration uncertainty of the ultrasound-compatible AL). Physical only; NOT the Wang-Koch "
           "outcome-fitted AL adjustment.")
 
-# IOLMaster optical-path scaling factor (laser about 780 nm) used to report the displayed AL.
-# NOT a first-principles physical constant: Haigis chose 1.3549 so the optical AL agrees with immersion-ultrasound
-# AL across a population (calibrated against ultrasound, not refraction). A DEVICE CONVENTION, kept out of
-# PHYSICS_CONSTANTS; the engine does not use it directly (plane D uses the published conversion below).
-N_GROUP_IOLMASTER = Constant("n_group_iolmaster", 1.3549, "-", "Haigis / Zeiss IOLMaster convention",
+# The 1.3549 of the IOLMaster conversion (laser about 780 nm). It is the mean group index of the Gullstrand eye
+# (lens 3.60 mm at 1.4070; Hitzenberger, as tabulated by Haigis 2000, Graefes 238:765, Table 1), used as a fixed
+# scaling factor of the optical path. With the same segment indices the average cataract eye of that table (lens
+# 4.48 mm) has a mean index of 1.3574. So 1.3549 is a DEVICE CONVENTION, not the index of the eye measured: it is
+# kept out of PHYSICS_CONSTANTS and the engine does not use it directly (plane D uses the published conversion
+# below, whose slope and intercept are what was calibrated against immersion ultrasound).
+N_GROUP_IOLMASTER = Constant("n_group_iolmaster", 1.3549, "-",
+                             "mean group index of the Gullstrand eye at 780 nm (Haigis 2000, Table 1); the "
+                             "IOLMaster's scaling factor",
                              independently_measured=False, outcome_fitted=False,
-                             notes="scaling factor of the prototype's optical path (Haigis DGII 2013: 'not a refractive "
-                                   "index ... must not be changed'); biometer convention, NOT physics. Calibrated against "
-                                   "immersion ultrasound, not refraction")
+                             notes="scaling factor of the optical path (Haigis DGII 2013: 'not a refractive index ... "
+                                   "must not be changed'); a biometer convention, not the index of the eye measured "
+                                   "(1.3574 for the average cataract eye with the same segment indices). Nothing in "
+                                   "it is fitted to refraction")
 
 # ── Image plane D: invert the IOLMaster's ultrasound-compatible AL conversion (canonical) ─────────────
 # The optical biometer measures the optical path length (OPL) to the retinal pigment epithelium and displays
@@ -180,7 +188,9 @@ N_GROUP_IOLMASTER = Constant("n_group_iolmaster", 1.3549, "-", "Haigis / Zeiss I
 # segment-wise immersion ultrasound; the IOLMaster 700 reproduces the IOLMaster 500, FDA K143275, Akman 2016).
 # Plane D takes the geometric length to the RPE as OPL/1.3549 = 0.9571·AL + 1.3033 and puts the photoreceptor
 # image plane RPE_IMAGE_GAP in front of it. The two numbers are the device's published conversion, calibrated
-# against ultrasound, not against refraction; they are inverted, not fitted.
+# against ultrasound, not against refraction; they are inverted, not fitted. That OPL/1.3549 is the geometric
+# length is this model's reading, not a statement of the source: 1.3549 belongs to the Gullstrand eye, and an eye
+# with a thicker lens is shorter than OPL/1.3549 (see AXIAL_OVERREAD).
 HAIGIS_AL_SLOPE = Constant("haigis_al_slope", 0.9571, "-",
                            "Haigis 2000 (Graefes 238:765); Haigis DGII Jahresband 2013 (ALZeiss = 0.7711·OPL - 1.3617)", False,
                            notes="device conversion inverted by plane D; calibrated against immersion ultrasound")
@@ -219,18 +229,24 @@ IOL_THICKNESS_SLOPE = Constant("iol_thickness_slope", 0.025, "mm/D",
 # remains an option of the engine (cct_posterior) for sensitivity analyses.
 
 # Term 1. In the same eye the biometer reads a shorter axial length after the cataract is replaced by an IOL than
-# before: 0.07 to 0.11 mm in the device's pseudophakic mode. One reading of the difference is that the single index
-# of the phakic conversion overstates the length of an eye with a thick cataractous lens (Olsen and Thorwest 2005;
-# Prinz 2006); the other is that the device's theoretical pseudophakic correction is too small (Zhang 2021). The
-# studies do not decide between them. The amended model takes the first reading; a value of 0 is the second.
+# before: 0.07 to 0.11 mm in the device's pseudophakic mode. The registered value is that difference. On the
+# DISPLAYED scale the studies do not decide which of the two readings is in error (Olsen and Thorwest 2005 and
+# Prinz 2006 against Zhang 2021). On the scale this model uses (plane D, OPL/1.3549) the sign is not open: with
+# the segment indices of Haigis 2000 (Table 1) the average cataract eye is 0.044 mm shorter than OPL/1.3549, and the
+# optical path of an eye falls by more at surgery than that table's lens predicts (displayed length minus 0.18 to
+# minus 0.21 mm in phakic mode against minus 0.11 predicted from Haigis 2001), which puts the over-read at 0.11 to
+# 0.14 mm if the eye does not shorten (0.085 to 0.164 for vitreous group indices 1.3430 to 1.3460). A value of 0
+# has no support; 0.09 is at the low end.
 AXIAL_OVERREAD = Constant(
     "axial_overread", 0.09, "mm",
     "difference between the phakic and the pseudophakic-mode axial length of the same eye: Zhang 2021 (TVST, "
     "PMC8161700; IOLMaster 700, 305 eyes; -0.10 +/- 0.09), De Bernardo 2018 (-0.10 +/- 0.08) and 2022 (-0.11); "
-    "Olsen and Thorwest 2005 (0.08), Prinz 2006 (0.07) and Chang 2009 (0.10) from their abstracts", True, sensitivity_range=(0.0, 0.12),
-    notes="subtracted from the plane D length. The size is measured; that the phakic reading is the one in error is "
-          "an assumption (Zhang 2021 concludes the opposite), so the range includes 0. The studies report displayed "
-          "axial lengths (0.09 mm displayed is 0.086 mm of converted length).")
+    "Olsen and Thorwest 2005 (0.08), Prinz 2006 (0.07) and Chang 2009 (0.10) from their abstracts", True, sensitivity_range=(0.044, 0.164),
+    notes="subtracted from the plane D length. The value is the measured difference of the two displayed readings "
+          "(0.09 mm displayed is 0.086 mm of converted length). The range is the over-read of OPL/1.3549 computed "
+          "from Haigis 2000 and 2001 and the before-and-after readings: at least 0.044 mm, 0.11 to 0.14 mm with the "
+          "observed fall of the optical path, 0.164 mm at most. The value was registered before those two papers "
+          "were read in full and has not been changed.")
 
 # Term 2. The amended model takes the plane of focus to be the entrance of the foveal cone inner segments (the
 # external limiting membrane), 70 um in front of the apical surface of the RPE. That the eye focuses there, and
@@ -247,8 +263,10 @@ INNER_SEGMENT_IMAGE_GAP = Constant(
 # Term 3. An IOL is labelled with its paraxial power at 546.07 nm in a medium of index 1.336 at 35 C
 # (ISO 11979-2); an eye viewing white light is focused for about 570 nm (measured in eight phakic eyes; no
 # measurement in pseudophakic eyes was found). The corneal and aqueous indices 1.376 and 1.336 are taken as
-# label-wavelength values (the ISO convention for the medium); the dispersion formulas behind the steps put them
-# at 555 nm or at the sodium line, which the caller can test with Eye(media_dn=...).
+# label-wavelength values (the ISO sentence covers the label medium only). The source of the dispersion steps
+# assigns 1.376 and 1.336 to 555 nm (Atchison and Smith 2005, p. 34); anchored there the steps to 570 nm are
+# -0.00059 (cornea) and -0.00058 (aqueous), which the caller can test with Eye(media_dn=...). The registered
+# steps are kept.
 IOL_LABEL_WAVELENGTH = Constant(
     "iol_label_wavelength", 546.07, "nm",
     "ISO 11979-2 Annex A and the ISO 11979-1 definition of dioptric power (in situ, 35 C, medium 1.336)", True,
@@ -260,13 +278,13 @@ REFRACTION_FOCUS_WAVELENGTH = Constant(
     sensitivity_range=(555.0, 589.3), notes="documentation; the engine uses the index steps below")
 DN_CORNEA_FOCUS = Constant(
     "dn_cornea_label_to_focus", -0.00096, "-",
-    "Cauchy dispersion of the cornea (Atchison and Smith 2005, J Opt Soc Am A 22:29; coefficients as tabulated in "
-    "Hastings 2024, J Vis, PMC11246097, Appendix B, after Navarro 2014): 546.07 to 570 nm; the same step whichever wavelength "
-    "1.376 is taken to hold at", True)
+    "Cauchy dispersion of the cornea (Atchison and Smith 2005, J Opt Soc Am A 22:29, Table 5; the same coefficients "
+    "in Hastings 2024, J Vis, PMC11246097, Appendix B): 546.07 to 570 nm, -0.000964; the same step whichever "
+    "wavelength 1.376 is taken to hold at", True)
 DN_AQUEOUS_FOCUS = Constant(
     "dn_aqueous_label_to_focus", -0.00095, "-",
-    "Cauchy dispersion of the aqueous (Atchison and Smith 2005; coefficients as tabulated in Hastings 2024, "
-    "Appendix B): 546.07 to 570 nm", True,
+    "Cauchy dispersion of the aqueous (Atchison and Smith 2005, Table 5; the same coefficients in Hastings 2024, "
+    "Appendix B): 546.07 to 570 nm, -0.000948", True,
     notes="used for the vitreous too (its own step is -0.00093)")
 
 # Terms 4 and 5. Optic designs. The radii describe the optic at the label wavelength in the label medium.
