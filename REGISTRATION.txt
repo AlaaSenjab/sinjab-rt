@@ -9,3 +9,15 @@ sha256, analysis protocol, part 1       dd5491c7d564674e7a2e988533b4c8a5ec25f5aa
 sha256, analysis protocol, part 2       97f69586dba55739c588d461ceb101950adff5f0067bdf54037a6c6e5b92a6c0
 sha256, analysis script                 5d5fb6dde49dc29a6aefa67499c11ed77e5f9e2400692ff2c404b3e679b800ad
 sha256, dataset file                    d40e31e810d3d569d359b07a0cfe0330aae0db78c0bb06ba0667a93ddc963837
+
+Second entry, 2026-12-01
+
+The first run of the registered analysis stopped at a check on the identity of the data, before anything was
+scored. One clause of that check was amended and the analysis files were fixed again before the analysis was run.
+The engine in this repository is unchanged since the first entry.
+
+git commit of the analysis repository   51493e034e2e569f6dfc79a368205fdb54bec98c
+sha256, analysis protocol, part 1       53ed472b50ddf6bdf8c602059b9494f3354e269f27cf54a1bdb513b58b0290c2
+sha256, analysis protocol, part 2       9425d3cbe4ad885df61456b10defbd7d5cd7f9009e1a5f4625fb8ba1f3547c1f
+sha256, analysis script                 7a9411a92ca6477cf8f28ff1fabd2562d76789bec4e40d5fa38e7866091c2c53
+sha256, dataset file                    d40e31e810d3d569d359b07a0cfe0330aae0db78c0bb06ba0667a93ddc963837
