@@ -69,3 +69,37 @@ sha256, classical formulas              3a362a699fe8a917659bc3b82a2b5a58cb7c8981
 sha256, collected predictions, first    4637bc1626388b1fca8c2591f66c0a27c5bea9e6b24579e70063a6937e42c57c
 sha256, collected predictions, second   1ea422fe2fee07b61e3066e45a2dc27eab913812f63222e1dc558db016182c1a
 sha256, dataset file                    1eec265a369e39523994c2a1e6e5258558fcfdf647e6a23d1eb8944c159d7f08
+
+Sixth entry, 2026-12-02
+
+A fourth analysis was registered, on the dataset of the first three entries: the model is compared with two
+public calculators, whose predictions for these eyes were collected for the first time, with classical formulas
+and with a variant of itself. Its files were fixed before the analysis was run. Two things were found by review
+before the run and are recorded in the registration. First, for one calculator the registered margin of the
+primary hypothesis was nearly certain to be met, because its predictions lie close to the model's on these
+eyes; the margin was not changed, and a smaller margin named in the registration was given a verdict of its
+own. Second, the other calculator had been queried without the lens-specific setting that its documentation
+prescribes for the lens of this dataset; it was queried again with that setting before the files were fixed,
+that file is the one of the hypotheses, and the first file is scored as a descriptive entry. An analysis of
+keratometry planned for this dataset was withdrawn before its files were fixed and was never run. The engine
+in this repository is unchanged since the fourth entry.
+
+git commit of the analysis repository   278f1883dbc944b6053501d12ce273deafa5081a
+git commit of the scored analysis code  ceedfe76eac94545125cca19fdac2878de318c09
+sha256, registration                    c57a4b8edac5de1a7f4f5e91001e229d7181b33af65e86904dd39748960bd9b3
+sha256, C1_confirmatory.py              bccb2070cf9c85898aba8761ea12aec2c34214bd164a2235273581f7e83aca95
+sha256, C4_keratometry.py               87078799e61477e697e30a6101bb1bbcea10426dc90be90e16fa8e3aa4484109
+sha256, C4_stats.py                     b64d0169a3bade78fa9ef766bf66edf1f623a4f579c77b5d6a4f9b6c1374cc04
+sha256, C5_comparison.py                786349db5f2568b148d32d5fc1c6dca05045c41d61ce399c4dd43fb4b154e06c
+sha256, C5_stats.py                     fcc4478933491f3090092365d714020bb8adeb33ec02ca2339cf224effadb9cf
+sha256, C5_score.py                     bedbad8bf507e8881006380c5ba4d3ce47b2264eeb3ad849d47869e77c8c6ff0
+sha256, C5_report.py                    e72a3cfabda60e985f556fa75e1d22e8213f8978fd046a9b1b56929a5e2f0d8e
+sha256, C3_stats.py                     d41c9eabd87df4ce134863ef62a841a1d7b2710ba66253ac076148b641394977
+sha256, C2_stats.py                     6234a327d1c48ec380f47ab3f4d7c1b905e4e02ca64a6c599771d8066e6bef43
+sha256, w3_classical.py                 3a362a699fe8a917659bc3b82a2b5a58cb7c89812d9861f87f6e03608965d938
+sha256, common.py                       41da15549d3d5bfb224f2b1a7a39b8e3eeb2a6e1a780c2e0b4b1d9f2c38b490c
+sha256, collected predictions, first    f40e3e4b932459375f7412a180d6e28879e2f326da462042371c7303f18aa1b8
+sha256, collected predictions, second   55de3a04bac845e53acb7361a479c87b836612eade288d3dd7432ae0927b98cd
+sha256, collected predictions, descriptive  490f282a45f15db10e98395c4e5a41ae2e6a5e3f8b17b03d74f14a26703dd561
+sha256, record of the first analysis    a2bcab9c05bf6f1acfc10ffbd7e5aa48fbf90b5c661ec57d82e210bd7023f9f1
+sha256, dataset file                    d40e31e810d3d569d359b07a0cfe0330aae0db78c0bb06ba0667a93ddc963837
